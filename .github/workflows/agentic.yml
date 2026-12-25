@@ -1,0 +1,30 @@
+name: agentic
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.6
+          install: false
+          cache: false
+      - uses: kinskiwu/agent-safeguards@331565bba1274841ea93d60665f2db9b8cdc47ed # main
+        with:
+          # The kit action checks the pull request out into head/ and runs this there.
+          setup: |
+            mise install
+            mise bin-paths >> "$GITHUB_PATH"
