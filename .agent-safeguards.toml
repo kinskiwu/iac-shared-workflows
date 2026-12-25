@@ -1,5 +1,12 @@
 work_types = ["iac"]
-protected_paths = ["tests/", ".github/actionlint.yaml"]
+protected_paths = [
+  "tests/",
+  ".github/actionlint.yaml",
+  ".github/zizmor.yml",
+  ".github/zizmor.yaml",
+  "zizmor.yml",
+  "zizmor.yaml",
+]
 
 [checks]
 fast = ["lint"]
