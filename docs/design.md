@@ -312,10 +312,12 @@ Every live and self-test run uses the [test fixtures](../tests/fixture), which h
 
 | Claim | Evidence | Result |
 |---|---|---|
-| Equal code and state give equal fingerprints | `selftest.yml`, job `verdict` | Passed |
-| A reviewed plan applies and re-plans clean | `selftest.yml`, job `apply` | Passed |
-| A wrong fingerprint applies nothing | `selftest.yml`, job `apply-stale` | Passed |
-| OpenTofu refuses a plan saved before a state change | `selftest.yml`, job `saved-plan` | Passed |
+| Equal code and state give equal fingerprints | `selftest.yml`, job `verdict` | Passed with both tools |
+| A reviewed plan applies and re-plans clean | `selftest.yml`, jobs `apply` and `apply-terraform` | Passed with both tools |
+| A wrong fingerprint applies nothing | `selftest.yml`, jobs `apply-stale` and `apply-stale-terraform` | Passed with both tools |
+| The tool refuses a plan saved before a state change | `selftest.yml`, job `saved-plan` | Passed with both tools |
+| A changed Terraform action changes the fingerprint | `tests/test_tool_input.py`, offline, with a stub plan | Passed. Not tested in a real apply |
+| Only `tofu` and `terraform` get past the gate | `tests/test_tool_input.py`, offline | Passed |
 | Each gate rule refuses, and odd API values never pass | `tests/test_plan.py`, `tests/test_apply.py`, offline | Passed |
 | `/plan` replies for each target | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed |
 | `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed, before the replies were reworded and the reaction was added |
@@ -349,7 +351,7 @@ Terraform documents the pieces the workflows depend on:
 - [`-lockfile=readonly`](https://developer.hashicorp.com/terraform/cli/commands/init)
 - [`resource_changes` in the plan's JSON](https://developer.hashicorp.com/terraform/internals/json-format), which the fingerprint reads
 
-Matching documentation does not prove matching behaviour, so the self-test runs both tools.
+Matching documentation does not prove matching behaviour, so the self-test runs both tools. **Plan, apply, the stale-plan refusal and the fingerprint behaved the same with both.** [Verification](#verification) lists the evidence.
 
 Terraform 1.17.3 and OpenTofu 1.13.13 differ in three ways that matter here:
 
@@ -449,7 +451,6 @@ A consumer's caller also gains a weekly `schedule`, so drift checks start with v
 | Do the `attribute.target` mapping and its binding work as written? | v0.2 |
 | Do both pool conditions accept the right token and refuse the wrong ones? | v0.2 |
 | Does Renovate bump a workflow pinned by SHA? | v0.2 |
-| Do plan, apply, the stale-plan refusal and the fingerprint behave the same with Terraform? | v0.2 |
 | Can Terragrunt Stacks units plan and apply with saved plans? | v0.3 |
 | Which Terragrunt and OpenTofu versions work together? | v0.3 |
 
