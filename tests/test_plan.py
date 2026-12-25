@@ -4,9 +4,10 @@ import tempfile
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
+from itertools import product
 from pathlib import Path
 
-from workflow_steps import StepResult, find_step, run_step
+from workflow_steps import TOOLS, StepResult, find_step, run_step
 
 WORKFLOW = "plan.yml"
 HERE = Path(__file__).parent
@@ -41,6 +42,7 @@ def gate(
         "PULL": "7" if event == "issue_comment" else "",
         "COMMENT_ID": "55" if event == "issue_comment" else "",
         "HEAD": HEAD if event == "pull_request" else "",
+        "TOOL": "tofu",
     }
     responses = {PULL_PATH: pull_request(head_repo_id)}
     return run_step(WORKFLOW, "gate", "gate", env, responses, HERE)
@@ -60,17 +62,17 @@ def root(main_tf: str | None = None) -> Iterator[Path]:
         yield copy
 
 
-def run_job(step: str, directory: Path) -> StepResult:
-    env = {"RUNNER_TEMP": str(directory.parent)}
+def run_job(step: str, directory: Path, tool: str) -> StepResult:
+    env = {"RUNNER_TEMP": str(directory.parent), "TOOL": tool}
     return run_step(WORKFLOW, "run", step, env, {}, directory)
 
 
-def planned(step: str, main_tf: str | None = None) -> StepResult:
+def planned(step: str, main_tf: str | None = None, tool: str = "tofu") -> StepResult:
     with root(main_tf) as directory:
-        plan = run_job("plan", directory)
+        plan = run_job("plan", directory, tool)
         if plan.exit_code != 0:
             raise AssertionError(plan.stdout)
-        return run_job(step, directory)
+        return run_job(step, directory, tool)
 
 
 def drift(event: str, outcome: str) -> StepResult:
@@ -197,9 +199,10 @@ class RunTest(unittest.TestCase):
             "nothing to change": ("", 0, "clean"),
             "plan error": (broken, 1, None),
         }
-        for name, (main_tf, exit_code, outcome) in cases.items():
-            with self.subTest(name), root(main_tf) as directory:
-                result = run_job("plan", directory)
+        for tool, (name, case) in product(TOOLS, cases.items()):
+            main_tf, exit_code, outcome = case
+            with self.subTest(name, tool=tool), root(main_tf) as directory:
+                result = run_job("plan", directory, tool)
                 self.assertEqual(result.exit_code, exit_code, result.stdout)
                 self.assertEqual(result.outputs.get("outcome"), outcome)
 
@@ -207,14 +210,16 @@ class RunTest(unittest.TestCase):
         alpha = (HERE / "fixture" / "alpha" / "main.tf").read_text()
         changed = alpha.replace('"alpha"', '"gamma"')
 
-        first, second, third = (
-            planned("fingerprint", main_tf).outputs["fingerprint"]
-            for main_tf in (None, None, changed)
-        )
+        for tool in TOOLS:
+            with self.subTest(tool):
+                first, second, third = (
+                    planned("fingerprint", main_tf, tool).outputs["fingerprint"]
+                    for main_tf in (None, None, changed)
+                )
 
-        self.assertRegex(first, r"\A[0-9a-f]{16}\Z")
-        self.assertEqual(first, second)
-        self.assertNotEqual(first, third)
+                self.assertRegex(first, r"\A[0-9a-f]{16}\Z")
+                self.assertEqual(first, second)
+                self.assertNotEqual(first, third)
 
     def test_fingerprint_uses_the_design_filter(self) -> None:
         design = (HERE.parent / "docs" / "design.md").read_text(encoding="utf-8")
@@ -225,11 +230,14 @@ class RunTest(unittest.TestCase):
         self.assertIn(" ".join(documented.split()), " ".join(script.split()))
 
     def test_text_counts_the_changes(self) -> None:
-        result = planned("text")
+        for tool, product_name in TOOLS.items():
+            with self.subTest(tool):
+                result = planned("text", tool=tool)
 
-        counts = [result.outputs[key] for key in ("add", "change", "destroy")]
-        self.assertEqual(counts, ["3", "0", "0"])
-        self.assertIn('resource "terraform_data" "single"', result.outputs["text"])
+                counts = [result.outputs[key] for key in ("add", "change", "destroy")]
+                self.assertEqual(counts, ["3", "0", "0"])
+                self.assertIn('resource "terraform_data" "single"', result.outputs["text"])
+                self.assertIn(f"{product_name} will perform", result.outputs["text"])
 
     def test_text_is_cut_between_characters(self) -> None:
         long = f'resource "terraform_data" "long" {{\n  input = "{"€" * 30000}"\n}}\n'

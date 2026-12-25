@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 WORKFLOWS = Path(__file__).parent.parent / ".github" / "workflows"
+TOOLS = {"tofu": "OpenTofu", "terraform": "Terraform"}
 STUB_GH = f"""#!{sys.executable}
 import json, os, sys
 from pathlib import Path

@@ -11,6 +11,10 @@ on:
         description: The directory to run in
         type: string
         required: true
+      tool:
+        description: tofu or terraform, at the version that mise.toml pins
+        type: string
+        default: tofu
       fingerprint:
         description: The reviewed plan, for pull_request and push; a comment names its own
         type: string
@@ -44,6 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
+          TOOL: ${{ inputs.tool }}
           COMMENT: ${{ github.event.comment.body }}
           COMMENT_ID: ${{ github.event.comment.id }}
           COMMENTER: ${{ github.event.comment.user.id }}
@@ -54,6 +59,14 @@ jobs:
           FINGERPRINT: ${{ inputs.fingerprint }}
         run: |
           set -euo pipefail
+
+          case $TOOL in
+            tofu | terraform) ;;
+            *)
+              echo "::error::The tool input must be tofu or terraform"
+              exit 1
+              ;;
+          esac
 
           decide() {
             {
@@ -173,32 +186,38 @@ jobs:
           cache: false
           working_directory: ${{ inputs.root }}
       - id: plan
+        env:
+          TOOL: ${{ inputs.tool }}
         run: |
           set -euo pipefail
 
-          tofu init -input=false -lockfile=readonly
-          tofu plan -input=false -out="$RUNNER_TEMP/tfplan"
+          "$TOOL" init -input=false -lockfile=readonly
+          "$TOOL" plan -input=false -out="$RUNNER_TEMP/tfplan"
       - id: fingerprint
+        env:
+          TOOL: ${{ inputs.tool }}
         run: |
           set -euo pipefail
 
-          sum=$(tofu show -json "$RUNNER_TEMP/tfplan" |
+          sum=$("$TOOL" show -json "$RUNNER_TEMP/tfplan" |
             jq -cS '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
                      | {address, change}] | sort_by(.address)' |
             sha256sum)
           echo "fingerprint=${sum:0:16}" >>"$GITHUB_OUTPUT"
       - id: text
+        env:
+          TOOL: ${{ inputs.tool }}
         run: |
           set -euo pipefail
 
-          tofu show -json "$RUNNER_TEMP/tfplan" |
+          "$TOOL" show -json "$RUNNER_TEMP/tfplan" |
             jq -r '[.resource_changes[]?.change.actions]
                    | "add=\(map(select(index("create"))) | length)",
                      "change=\(map(select(index("update"))) | length)",
                      "destroy=\(map(select(index("delete"))) | length)"' >>"$GITHUB_OUTPUT"
 
           full="$RUNNER_TEMP/plan.txt"
-          tofu show -no-color "$RUNNER_TEMP/tfplan" >"$full"
+          "$TOOL" show -no-color "$RUNNER_TEMP/tfplan" >"$full"
           limit=60000 # a comment holds 65,536 characters
           # iconv -c drops the character the cut splits, and may report that as a failure.
           text=$(head -c "$limit" "$full" | { iconv -c -f UTF-8 -t UTF-8 || true; })
@@ -209,6 +228,7 @@ jobs:
           printf 'text<<%s\n%s\n%s\n' "$delimiter" "$text" "$delimiter" >>"$GITHUB_OUTPUT"
       - id: apply
         env:
+          TOOL: ${{ inputs.tool }}
           REVIEWED: ${{ needs.gate.outputs.fingerprint }}
           PLANNED: ${{ steps.fingerprint.outputs.fingerprint }}
         run: |
@@ -219,9 +239,9 @@ jobs:
             exit 0
           fi
 
-          tofu apply -input=false "$RUNNER_TEMP/tfplan"
+          "$TOOL" apply -input=false "$RUNNER_TEMP/tfplan"
           # Exit code 2 means changes are left, which fails the step.
-          tofu plan -input=false -detailed-exitcode
+          "$TOOL" plan -input=false -detailed-exitcode
           echo "outcome=applied" >>"$GITHUB_OUTPUT"
 
   report:
