@@ -1,9 +1,10 @@
 import os
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 
-from workflow_steps import InTurn, StepResult, find_step, run_step
+from workflow_steps import TOOLS, InTurn, StepResult, find_step, run_step
 
 WORKFLOW = "apply.yml"
 HERE = Path(__file__).parent
@@ -51,6 +52,7 @@ def gate(api: dict[str, object] | None = None, **changed: str) -> StepResult:
         "HEAD": "",
         "FINGERPRINT": "",
         "DEFAULT_BRANCH": "main",
+        "TOOL": "tofu",
     }
     responses = {
         PULL_PATH: pull_request(),
@@ -304,25 +306,27 @@ class GateTest(unittest.TestCase):
         self.assertEqual(env["FINGERPRINT"], "${{ inputs.fingerprint }}")
 
 
-STUB_TOFU = """#!/bin/sh
-echo "$*" >>"$TOFU_CALLS"
+STUB_TOOL = """#!/bin/sh
+echo "${0##*/} $*" >>"$TOOL_CALLS"
 [ "$1" != plan ] || exit "$PLAN_EXIT"
 """
 
 
-def apply(planned: str, plan_exit: int = 0) -> tuple[StepResult, list[str]]:
+def apply(tool: str, planned: str, plan_exit: int = 0) -> tuple[StepResult, list[str]]:
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
-        tofu = directory / "tofu"
-        tofu.write_text(STUB_TOFU)
-        tofu.chmod(0o755)
-        calls = directory / "tofu-calls"
+        for name in TOOLS:
+            stub = directory / name
+            stub.write_text(STUB_TOOL)
+            stub.chmod(0o755)
+        calls = directory / "tool-calls"
         calls.touch()
         env = {
-            # No folder here holds a real tofu, so a lost stub cannot apply anything.
+            # No folder here holds a real tool, so a lost stub cannot apply anything.
             "PATH": f"{directory}{os.pathsep}/usr/bin{os.pathsep}/bin",
             "RUNNER_TEMP": temporary,
-            "TOFU_CALLS": str(calls),
+            "TOOL_CALLS": str(calls),
+            "TOOL": tool,
             "PLAN_EXIT": str(plan_exit),
             "REVIEWED": FINGERPRINT,
             "PLANNED": planned,
@@ -343,12 +347,13 @@ class RunTest(unittest.TestCase):
             "no fingerprint": ("", 0, 0, "stale", []),
             "changes left": (FINGERPRINT, 2, 2, None, reviewed),
         }
-        for name, (planned, plan_exit, exit_code, outcome, ran) in cases.items():
-            with self.subTest(name):
-                result, calls = apply(planned, plan_exit)
+        for tool, (name, case) in product(TOOLS, cases.items()):
+            planned, plan_exit, exit_code, outcome, ran = case
+            with self.subTest(name, tool=tool):
+                result, calls = apply(tool, planned, plan_exit)
                 self.assertEqual(result.exit_code, exit_code, result.stdout)
                 self.assertEqual(result.outputs.get("outcome"), outcome)
-                self.assertEqual(calls, ran)
+                self.assertEqual(calls, [f"{tool} {line}" for line in ran])
 
 
 RUN_URL = f"https://github.example/{REPO}/actions/runs/99"
