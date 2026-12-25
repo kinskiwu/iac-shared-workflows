@@ -38,7 +38,7 @@ One person is the only approver and the only applier. That limit is accepted for
 
 **Nothing outside GitHub limits the run job's token until v0.2.** The job has `id-token: write`, so pull request code can request a token. The workflows themselves sign in nowhere. If a cloud already trusts your repo's tokens, check that trust before you use these workflows.
 
-**The fingerprint covers resource changes only.** An import-only, move-only or output-only difference does not change it. A plan that only imports shows `0 to add, 0 to change, 0 to destroy`.
+**The fingerprint covers resource changes and Terraform actions only.** An import-only, move-only or output-only difference does not change it. A plan that only imports shows `0 to add, 0 to change, 0 to destroy`. The counts leave out Terraform actions, so read the plan text.
 
 **A fingerprint can confirm a guessed secret.** It is a hash of the changes, sensitive values included. Someone who knows the rest of the change can test guesses for a weak secret offline.
 

@@ -2,7 +2,7 @@
 
 My coding agents write infrastructure code, and I'm the one who reviews and applies it. I wanted to do that on the pull request, without running a server or giving an agent a cloud key.
 
-So I built two GitHub Actions workflows that any of my repos can call. One runs [OpenTofu](https://opentofu.org/) plan from a comment, and the other runs apply. They're made for one person who owns their repos. If that's you too, feel free to use them.
+So I built two GitHub Actions workflows that any of my repos can call. One runs [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) plan from a comment, and the other runs apply. They're made for one person who owns their repos. If that's you too, feel free to use them.
 
 ## What it looks like
 
@@ -12,7 +12,7 @@ Comment on a pull request:
 /plan alpha
 ```
 
-Here, `alpha` is a **target**: the name you give one folder of OpenTofu code. You get an eyes reaction, then a reply like this:
+Here, `alpha` is a **target**: the name you give one folder of OpenTofu or Terraform code. You get an eyes reaction, then a reply like this:
 
 ```text
 Plan: alpha @ 3f2a1c9
@@ -29,11 +29,11 @@ Paste the last line back as a new comment to apply it. The two codes are the com
 
 ## What works today
 
-v0.1 plans and applies code that needs no credentials, such as the [test fixtures](tests/fixture). It's enough to try the whole flow. It isn't ready for real infrastructure:
+It plans and applies code that needs no credentials, such as the [test fixtures](tests/fixture). It's enough to try the whole flow. It isn't ready for real infrastructure:
 
 - It doesn't sign in to a cloud or load provider keys. Google Cloud sign-in is planned for v0.2.
 - It keeps no state between runs unless your code sets up a backend it can reach without a credential.
-- It runs `tofu` only. Terraform is planned for v0.2, and Terragrunt for v0.3.
+- It runs OpenTofu unless you [choose Terraform](docs/setup.md#use-terraform), which needs v0.2. Terragrunt is planned for v0.3.
 
 ## Before you use it
 
