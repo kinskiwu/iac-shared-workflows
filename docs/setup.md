@@ -7,7 +7,7 @@ You need:
 - a repo on a personal account, because the owner check never passes in an organization
 - GitHub Pro if the repo is private, for [environment branch limits](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
 
-A **target** is one folder of OpenTofu code and the name you use for it in comments, such as `staging`.
+A **target** is one folder of OpenTofu or Terraform code and the name you use for it in comments, such as `staging`.
 
 ## 1. Pin your tools
 
@@ -17,6 +17,8 @@ Add OpenTofu to `mise.toml`, in the target's folder or one above it:
 [tools]
 opentofu = "1.13.13"
 ```
+
+For Terraform, follow [Use Terraform](#use-terraform) instead.
 
 If your code uses a provider from a registry, commit `.terraform.lock.hcl` too.
 
@@ -95,6 +97,30 @@ jobs:
 Keep the three permissions as they are. `id-token` is there for the v0.2 cloud sign-in, and v0.1 never uses it.
 
 Keep `issue_comment` as the only trigger. **On `push` or `pull_request`, nothing checks who asked or whether you approved.**
+
+### Use Terraform
+
+The workflows run OpenTofu unless you say otherwise. The `tool` input needs v0.2, so it doesn't work with the v0.1.0 commit.
+
+1. In step 1, pin `terraform` instead of `opentofu`:
+
+   ```toml
+   [tools]
+   terraform = "1.17.3"
+   ```
+
+2. Add `tool: terraform` under `with:`, in both the `plan` and the `apply` job:
+
+   ```yaml
+       with:
+         target: ${{ matrix.target }}
+         root: infra/${{ matrix.target }}
+         tool: terraform
+   ```
+
+3. If you're switching from OpenTofu, run `terraform init` and commit the new `.terraform.lock.hcl`. Each tool rejects the other's lock file.
+
+`tofu` and `terraform` are the only values that work.
 
 ## 5. Try it
 

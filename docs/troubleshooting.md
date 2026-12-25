@@ -6,7 +6,7 @@ Most replies tell you what to do next. These need more.
 
 | You see | What to do |
 |---|---|
-| `Plan failed` | Open the run and fix the error, then push and comment `/plan`. For `Provider dependency changes detected`, run `tofu init` and commit the lock file |
+| `Plan failed` | Open the run and fix the error, then push and comment `/plan`. For `Provider dependency changes detected`, run `tofu init` or `terraform init`, whichever the target uses, and commit the lock file |
 | `Apply stopped` | Nothing was applied, because the changes differ from the ones you reviewed. Read the new plan, then comment its apply line if you agree |
 | `Apply failed` or `Apply cancelled` | Some changes may be live. Open the run, then comment `/plan` to see what's left. Don't use **Re-run failed jobs**, because it can skip the checks |
 | `Not mergeable` | If the pull request is already merged, it can't be applied. Open a new one, then plan and apply there. If it's closed but not merged, reopen it. If it has conflicts, resolve them and comment `/plan`. Otherwise GitHub was still checking for conflicts, so comment the same line again |
