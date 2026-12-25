@@ -33,7 +33,7 @@ v0.1 plans and applies code that needs no credentials, such as the [test fixture
 
 - It doesn't sign in to a cloud or load provider keys. Google Cloud sign-in is planned for v0.2.
 - It keeps no state between runs unless your code sets up a backend it can reach without a credential.
-- It runs `tofu` only. Terragrunt is planned for v0.3.
+- It runs `tofu` only. Terraform is planned for v0.2, and Terragrunt for v0.3.
 
 The [design](docs/design.md) covers how it works, what's tested and what comes next.
 

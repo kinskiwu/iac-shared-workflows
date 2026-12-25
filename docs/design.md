@@ -32,7 +32,7 @@ Each risk therefore has its own control:
 | Built, and run live | `/plan` and `/apply` on this repo's test fixtures, which use built-in resources and local state |
 | Built, not run live | The drift check, the fork refusal, a stranger's comment, and queued applies |
 | Never tried | A provider from a registry, and a remote state backend with a lock |
-| Planned | Google Cloud sign-in in v0.2, and Terragrunt in v0.3 |
+| Planned | Google Cloud sign-in and Terraform in v0.2, and Terragrunt in v0.3 |
 
 [Verification](#verification) lists the evidence.
 
@@ -42,7 +42,7 @@ Each risk therefore has its own control:
 - Only the owner's comment or a drift schedule can get a cloud credential, from v0.2. Re-runs are a [known gap](#risks).
 - One caller file onboards a repo.
 - No cloud key is stored anywhere.
-- Plain OpenTofu works first. Terragrunt Stacks follow in v0.3.
+- v0.1 runs OpenTofu only. Terraform follows in v0.2, and Terragrunt Stacks in v0.3.
 - Nothing costs money beyond GitHub Pro. Private repos still draw on [the account's included Actions usage](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
 These are out of scope:
@@ -287,6 +287,7 @@ The cost is that the setup steps repeat in both workflows. The self-test runs bo
 - The order is plan, approval of the exact commit, apply, then merge.
 - On a pull request the owner opened, the apply comment counts as the approval.
 - Agents never approve their own pull requests and never hold a credential or admin power.
+- A `tool` input picks OpenTofu or Terraform from v0.2, with OpenTofu as the default.
 - Terragrunt is used in one consumer only, `iac-okta`.
 - The gate does not refuse comments posted through a GitHub App or token. This is a known limit.
 
@@ -322,14 +323,26 @@ The self-test calls the workflows on `push` and `pull_request`, where the gate c
 | Release | Adds | Needs |
 |---|---|---|
 | v0.1 | Both workflows, the replies, the self-test and the docs | No cloud account |
-| v0.2 | Google sign-in, vendor secrets and `modules/gcp-trust`. First consumer: `iac-infra` | A Google Cloud project |
-| v0.3 | A `tool` input for Terragrunt, and a `policy_dir` input for Conftest. Consumer: `iac-okta` | Two Okta orgs |
+| v0.2 | Google sign-in, vendor secrets, `modules/gcp-trust`, and a `tool` input for Terraform. First consumer: `iac-infra` | A Google Cloud project |
+| v0.3 | The value `terragrunt` for `tool`, and a `policy_dir` input for Conftest. Consumer: `iac-okta` | Two Okta orgs |
 | v0.4 | `modules/github-repo` | Two GitHub Apps for settings |
 | v1.0 | No new features | Both consumers have run plan, apply and drift |
 
 - **Tags** are `vX.Y.Z` on `main`. A breaking input change is a major release.
 - **Consumers** pin each workflow by full commit SHA, with the version in a comment.
 - **Rollback:** a consumer pins the previous commit SHA again.
+
+## Planned: Terraform support (v0.2)
+
+**Nothing in this section is built or tested.** Both workflows gain one optional input, `tool`. It takes `tofu`, the default, or `terraform`. v0.3 adds `terragrunt` to the same input.
+
+Terraform documents the pieces the workflows depend on:
+
+- [saved plans and `-detailed-exitcode`](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [`-lockfile=readonly`](https://developer.hashicorp.com/terraform/cli/commands/init)
+- [`resource_changes` in the plan's JSON](https://developer.hashicorp.com/terraform/internals/json-format), which the fingerprint reads
+
+Matching documentation does not prove matching behaviour. The self-test should therefore run both tools.
 
 ## Planned: Google Cloud access (v0.2)
 
@@ -395,7 +408,7 @@ Vendor keys live only in Secret Manager. The job reads them at run time through 
 - The job masks every value, then exports each key.
 - The self-test must prove that values are masked and bad keys are rejected.
 
-### New inputs
+### New inputs for Google Cloud
 
 | Input | Meaning |
 |---|---|
@@ -423,6 +436,7 @@ A consumer's caller also gains a weekly `schedule`, so drift checks start with v
 | Do the `attribute.target` mapping and its binding work as written? | v0.2 |
 | Do both pool conditions accept the right token and refuse the wrong ones? | v0.2 |
 | Does Renovate bump a workflow pinned by SHA? | v0.2 |
+| Do plan, apply, the stale-plan refusal and the fingerprint behave the same with Terraform? | v0.2 |
 | Can Terragrunt Stacks units plan and apply with saved plans? | v0.3 |
 | Which Terragrunt and OpenTofu versions work together? | v0.3 |
 
