@@ -292,7 +292,7 @@ The rules are checked in this order. The reply names the first one that fails.
 | `command` | ``Comment the apply line from a `/plan` reply, unchanged.`` | The line is incomplete or edited | Copy the whole apply line |
 | `same-repo` | `Push the branch to this repository; a fork is not applied.` | The branch is in a fork | Push the branch to this repo and open a pull request from it |
 | `head` | ``Comment `/plan` and use the apply line from its reply.`` | A commit landed after that plan | Comment `/plan` |
-| `mergeable` | `Reopen the pull request or resolve its conflicts, then comment the apply line again.` | Closed, has conflicts, or GitHub had not finished checking | See below |
+| `mergeable` | ``Reopen the pull request and comment the apply line again, or resolve its conflicts and comment `/plan` for a new apply line.`` | Closed, has conflicts, or GitHub had not finished checking | See below |
 | `undiverged` | ``Point the pull request at the default branch, update it, then comment `/plan`.`` | Wrong base branch, or the branch is behind | Change the base or update the branch, then comment `/plan` |
 | `approved` | `The owner has not approved commit <commit>; approve it, then comment the apply line again.` | Your latest review of this commit is not an approval | Approve the pull request, then comment the same line |
 

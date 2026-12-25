@@ -263,7 +263,7 @@ jobs:
             case $REFUSAL in
               command) fix="Comment the apply line from a \`/plan\` reply, unchanged." ;;
               same-repo) fix="Push the branch to this repository; a fork is not applied." ;;
-              mergeable) fix="Reopen the pull request or resolve its conflicts, then comment the apply line again." ;;
+              mergeable) fix="Reopen the pull request and comment the apply line again, or resolve its conflicts and comment \`/plan\` for a new apply line." ;;
               undiverged) fix="Point the pull request at the default branch, update it, then comment \`/plan\`." ;;
               head) fix="Comment \`/plan\` and use the apply line from its reply." ;;
               approved) fix="The owner has not approved commit ${COMMIT:0:7}; approve it, then comment the apply line again." ;;

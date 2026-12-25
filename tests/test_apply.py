@@ -451,7 +451,7 @@ class ReportTest(unittest.TestCase):
         fixes = {
             "command": "apply line",
             "same-repo": "fork",
-            "mergeable": "conflicts",
+            "mergeable": "conflicts and comment `/plan` for a new apply line",
             "undiverged": "default branch",
             "head": "`/plan`",
             "approved": "has not approved commit 3f2a1c9",
