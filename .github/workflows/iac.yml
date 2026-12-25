@@ -1,0 +1,42 @@
+name: iac
+
+on:
+  issue_comment: # zizmor: ignore[dangerous-triggers] each called workflow's gate job checks the commenter
+    types: [created]
+
+permissions: {}
+
+# No concurrency here: a stranger's comment could then cancel or displace the owner's run.
+jobs:
+  plan:
+    name: plan
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/plan')
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [alpha, beta]
+    permissions:
+      contents: read # check out the planned commit
+      id-token: write # token for the plan identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: ${{ matrix.target }}
+      root: tests/fixture/${{ matrix.target }}
+
+  apply:
+    name: apply
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/apply')
+    strategy:
+      # One target's failure must not cancel the other target in the middle of an apply.
+      fail-fast: false
+      matrix:
+        target: [alpha, beta]
+    permissions:
+      contents: read # check out the reviewed commit
+      id-token: write # token for the apply identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/apply.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: ${{ matrix.target }}
+      root: tests/fixture/${{ matrix.target }}
