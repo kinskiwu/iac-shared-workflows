@@ -292,7 +292,7 @@ class ReportTest(unittest.TestCase):
             "OUTCOME": "", "FINGERPRINT": "", "ADD": "", "CHANGE": "", "DESTROY": "", "TEXT": "",
         }
         cases = {
-            "failed": ({"RESULT": "failure"}, ("🟡 Plan failed", "failure", RUN_URL)),
+            "failed": ({"RESULT": "failure"}, ("🔴 Plan failed", "failure", RUN_URL)),
             "cancelled": (
                 {"RESULT": "cancelled"},
                 ("Plan cancelled: alpha @ 3f2a1c9", "newer `/plan`", RUN_URL),

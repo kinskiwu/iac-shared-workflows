@@ -397,7 +397,7 @@ class ReportTest(unittest.TestCase):
     def test_a_stale_plan_gives_the_new_plan_and_apply_line(self) -> None:
         body = reply(OUTCOME="stale")
 
-        self.assertTrue(body.startswith("⚪ Apply stopped: alpha @ 3f2a1c9\n"), body)
+        self.assertTrue(body.startswith("🟡 Apply stopped: alpha @ 3f2a1c9\n"), body)
         self.assertIn("Nothing applied: the plan changed since your review.", body)
         self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
         self.assertIn(f"```diff\n{PLAN_TEXT}\n```", body)
@@ -430,10 +430,10 @@ class ReportTest(unittest.TestCase):
 
     def test_a_run_that_did_not_finish_warns_of_changes(self) -> None:
         cases = {
-            "failed": ({"RESULT": "failure", "OUTCOME": ""}, "🟡 Apply failed"),
-            "failed after the apply": ({"RESULT": "failure"}, "🟡 Apply failed"),
-            "no outcome": ({"OUTCOME": ""}, "🟡 Apply failed"),
-            "unknown outcome": ({"OUTCOME": "@everyone"}, "🟡 Apply failed"),
+            "failed": ({"RESULT": "failure", "OUTCOME": ""}, "🔴 Apply failed"),
+            "failed after the apply": ({"RESULT": "failure"}, "🔴 Apply failed"),
+            "no outcome": ({"OUTCOME": ""}, "🔴 Apply failed"),
+            "unknown outcome": ({"OUTCOME": "@everyone"}, "🔴 Apply failed"),
             "cancelled": ({"RESULT": "cancelled", "OUTCOME": ""}, "🟡 Apply cancelled"),
         }
         for name, (changed, title) in cases.items():
