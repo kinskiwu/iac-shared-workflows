@@ -21,8 +21,13 @@ responses = json.loads(Path(os.environ["STUB_RESPONSES"]).read_text())
 path = next((arg for arg in args if arg.startswith("repos/")), None)
 if path not in responses:
     sys.exit(f"gh: Not Found: {{path}}")
-print(json.dumps(responses[path]))
+made = sum(path in json.loads(line) for line in Path(os.environ["STUB_CALLS"]).read_text().splitlines())
+print(json.dumps(responses[path][:made][-1]))
 """
+
+
+class InTurn(list):
+    """Answers for successive calls to one path; the last one repeats."""
 
 
 @dataclass(frozen=True)
@@ -80,7 +85,11 @@ def run_step(
         sleep = scratch / "sleep"
         sleep.write_text("#!/bin/sh\n")
         sleep.chmod(0o755)
-        (scratch / "responses.json").write_text(json.dumps(responses))
+        answers = {
+            path: answer if isinstance(answer, InTurn) else [answer]
+            for path, answer in responses.items()
+        }
+        (scratch / "responses.json").write_text(json.dumps(answers))
         output, calls = scratch / "output", scratch / "calls"
         output.touch()
         calls.touch()

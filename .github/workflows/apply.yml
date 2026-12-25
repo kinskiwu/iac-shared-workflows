@@ -89,6 +89,11 @@ jobs:
           IFS=$' \t\r' read -ra words <<<"$COMMENT"
           [[ ${words[0]-} == /apply && ${words[1]-} == "$TARGET" ]] || decide false "" ""
 
+          require_head() {
+            jq -e --arg commit "$commit" '.head.sha == $commit' <<<"$pr" >/dev/null ||
+              decide false "$commit" head
+          }
+
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL")
           head=$(jq -er '.head.sha | strings' <<<"$pr")
           [[ ${#words[@]} == 4 && ${words[2]} =~ ^[0-9a-f]{40}$ && ${words[3]} =~ ^[0-9a-f]{16}$ ]] ||
@@ -97,6 +102,8 @@ jobs:
 
           jq -e '(.head.repo.id | type) == "number" and .head.repo.id == .base.repo.id' <<<"$pr" >/dev/null ||
             decide false "$commit" same-repo
+          # An old apply line is refused here, before any waiting or comparing.
+          require_head
 
           # GitHub computes mergeable in the background, so null means "ask again".
           tries=1
@@ -105,6 +112,7 @@ jobs:
             pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL")
             tries=$((tries + 1))
           done
+          require_head # a push may land during the retries
           jq -e '.state == "open" and .mergeable == true' <<<"$pr" >/dev/null ||
             decide false "$commit" mergeable
 
@@ -113,9 +121,6 @@ jobs:
           comparison=$(gh api "repos/$GITHUB_REPOSITORY/compare/$DEFAULT_BRANCH...$commit")
           jq -e '.behind_by == 0' <<<"$comparison" >/dev/null ||
             decide false "$commit" undiverged
-
-          jq -e --arg commit "$commit" '.head.sha == $commit' <<<"$pr" >/dev/null ||
-            decide false "$commit" head
 
           # GitHub does not let an author approve their own pull request.
           if ! jq -e --argjson owner "$OWNER" '.user.id == $owner' <<<"$pr" >/dev/null; then

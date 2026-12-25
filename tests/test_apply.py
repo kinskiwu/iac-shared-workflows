@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from workflow_steps import StepResult, find_step, run_step
+from workflow_steps import InTurn, StepResult, find_step, run_step
 
 WORKFLOW = "apply.yml"
 HERE = Path(__file__).parent
@@ -53,7 +53,6 @@ def gate(api: dict[str, object] | None = None, **changed: str) -> StepResult:
     responses = {
         PULL_PATH: pull_request(),
         COMPARE_PATH: {"behind_by": 0},
-        f"repos/{REPO}/compare/main...{OLDER}": {"behind_by": 0},
         REVIEWS_PATH: [[review()]],
     }
     return run_step(
@@ -254,6 +253,23 @@ class GateTest(unittest.TestCase):
 
         self.assertEqual(result.outputs.get("refusal"), "mergeable")
         self.assertEqual(result.calls.count(["api", PULL_PATH]), 5)
+
+    def test_gate_refuses_an_old_commit_at_once(self) -> None:
+        unknown = "f" * 40
+        result = gate(COMMENT=APPLY.replace(HEAD, unknown))
+
+        self.assertEqual(result.outputs.get("refusal"), "head")
+        self.assertEqual(result.calls, [["api", PULL_PATH]])
+
+    def test_gate_refuses_a_head_that_moves_while_it_waits(self) -> None:
+        moved = pull_request(head={"sha": OLDER, "repo": {"id": 1}})
+        answers = InTurn([pull_request(mergeable=None), moved])
+
+        result = gate(api={PULL_PATH: answers})
+
+        self.assertEqual(result.exit_code, 0, result.stdout)
+        self.assertEqual(result.outputs.get("proceed"), "false")
+        self.assertEqual(result.outputs.get("refusal"), "head")
 
     def test_gate_reads_every_page_of_reviews(self) -> None:
         calls = gate().calls
