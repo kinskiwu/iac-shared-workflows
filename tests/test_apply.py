@@ -1,0 +1,434 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from workflow_steps import StepResult, find_step, run_step
+
+WORKFLOW = "apply.yml"
+HERE = Path(__file__).parent
+REPO = "octo/iac"
+OWNER = 1001
+STRANGER = 2002
+HEAD = "3f2a1c9d0b6e4a8f7c215d9e3b0a6f4c8d2e1b7a"
+OLDER = "5c4b3a29181706f5e4d3c2b1a09f8e7d6c5b4a39"
+MAIN = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+FINGERPRINT = "9b1de07a44c1f0aa"
+APPLY = f"/apply alpha {HEAD} {FINGERPRINT}"
+PULL_PATH = f"repos/{REPO}/pulls/7"
+COMPARE_PATH = f"repos/{REPO}/compare/main...{HEAD}"
+REVIEWS_PATH = f"{PULL_PATH}/reviews?per_page=100"
+OUTPUTS = ("proceed", "commit", "fingerprint", "refusal", "pull")
+
+
+def pull_request(**changed: object) -> dict:
+    return {
+        "state": "open",
+        "mergeable": True,
+        "user": {"id": STRANGER},
+        "head": {"sha": HEAD, "repo": {"id": 1}},
+        "base": {"ref": "main", "repo": {"id": 1}},
+    } | changed
+
+
+def review(state: str = "APPROVED", commit: str = HEAD, user: int = OWNER) -> dict:
+    return {"state": state, "commit_id": commit, "user": {"id": user}}
+
+
+def gate(api: dict[str, object] | None = None, **changed: str) -> StepResult:
+    """Run the gate on a comment that meets every rule, with `api` and env `changed`."""
+    env = {
+        "GITHUB_EVENT_NAME": "issue_comment",
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_SHA": MAIN,
+        "TARGET": "alpha",
+        "COMMENT": APPLY,
+        "COMMENTER": str(OWNER),
+        "OWNER": str(OWNER),
+        "PULL": "7",
+        "HEAD": "",
+        "FINGERPRINT": "",
+        "DEFAULT_BRANCH": "main",
+    }
+    responses = {
+        PULL_PATH: pull_request(),
+        COMPARE_PATH: {"behind_by": 0},
+        f"repos/{REPO}/compare/main...{OLDER}": {"behind_by": 0},
+        REVIEWS_PATH: [[review()]],
+    }
+    return run_step(
+        WORKFLOW, "gate", "gate", env | changed, responses | (api or {}), HERE
+    )
+
+
+def pull(**changed: object) -> dict[str, object]:
+    return {"api": {PULL_PATH: pull_request(**changed)}}
+
+
+def reviews(*pages: object) -> dict[str, object]:
+    return {"api": {REVIEWS_PATH: list(pages)}}
+
+
+def compare(response: object) -> dict[str, object]:
+    return {"api": {COMPARE_PATH: response}}
+
+
+def event(name: str, **changed: str) -> dict[str, str]:
+    return {"GITHUB_EVENT_NAME": name, "COMMENT": "", "PULL": ""} | changed
+
+
+class GateTest(unittest.TestCase):
+    def test_gate_decides_what_may_be_applied(self) -> None:
+        proceed = ("true", HEAD, FINGERPRINT, "", "7")
+        ignored = ("false", "", "", "", "")
+
+        def refused(rule: str, commit: str = HEAD) -> tuple[str, ...]:
+            return ("false", commit, "", rule, "7")
+
+        cases = {
+            "all rules hold": ({}, proceed),
+            "trailing spaces": ({"COMMENT": f"  {APPLY}  "}, proceed),
+            "windows line endings": ({"COMMENT": f"{APPLY}\r\nthanks\r\n"}, proceed),
+            "comment ignores the input": ({"FINGERPRINT": "0" * 16}, proceed),
+            "another target": (
+                {"COMMENT": APPLY.replace("alpha", "beta")},
+                ignored,
+            ),
+            "another target, short": ({"COMMENT": "/apply beta"}, ignored),
+            "no target": ({"COMMENT": "/apply"}, ignored),
+            "another word": ({"COMMENT": APPLY.replace("/apply", "/applyx")}, ignored),
+            "command on a later line": ({"COMMENT": f"hi\n{APPLY}"}, ignored),
+            "empty comment": ({"COMMENT": ""}, ignored),
+            "short commit": (
+                {"COMMENT": f"/apply alpha {HEAD[:7]} {FINGERPRINT}"},
+                refused("command"),
+            ),
+            "short fingerprint": ({"COMMENT": APPLY[:-1]}, refused("command")),
+            "no fingerprint": ({"COMMENT": f"/apply alpha {HEAD}"}, refused("command")),
+            "no commit": ({"COMMENT": "/apply alpha"}, refused("command")),
+            "extra word": ({"COMMENT": f"{APPLY} now"}, refused("command")),
+            "capital letters": (
+                {"COMMENT": f"/apply alpha {HEAD.upper()} {FINGERPRINT}"},
+                refused("command"),
+            ),
+            "fork": (
+                pull(head={"sha": HEAD, "repo": {"id": 2}}),
+                refused("same-repo"),
+            ),
+            "deleted fork": (
+                pull(head={"sha": HEAD, "repo": None}),
+                refused("same-repo"),
+            ),
+            "repos without ids": (
+                pull(head={"sha": HEAD, "repo": {}}, base={"ref": "main", "repo": {}}),
+                refused("same-repo"),
+            ),
+            "conflicts": (pull(mergeable=False), refused("mergeable")),
+            "mergeable is a word": (pull(mergeable="true"), refused("mergeable")),
+            "closed": (pull(state="closed"), refused("mergeable")),
+            "no state": (pull(state=None), refused("mergeable")),
+            "behind": (compare({"behind_by": 1}), refused("undiverged")),
+            "no behind_by": (compare({}), refused("undiverged")),
+            "behind_by is a word": (compare({"behind_by": "0"}), refused("undiverged")),
+            "no comparison": (compare(None), refused("undiverged")),
+            "another base": (
+                pull(base={"ref": "release", "repo": {"id": 1}}),
+                refused("undiverged"),
+            ),
+            "no default branch": ({"DEFAULT_BRANCH": ""}, refused("undiverged")),
+            "not the head": (
+                {"COMMENT": APPLY.replace(HEAD, OLDER)},
+                refused("head", OLDER),
+            ),
+            "no review": (reviews([]), refused("approved")),
+            "older commit approved": (
+                reviews([review(commit=OLDER)]),
+                refused("approved"),
+            ),
+            "changes requested last": (
+                reviews([review(), review("CHANGES_REQUESTED")]),
+                refused("approved"),
+            ),
+            "dismissed last": (
+                reviews([review(), review("DISMISSED")]),
+                refused("approved"),
+            ),
+            "someone else approved": (
+                reviews([review(user=STRANGER)]),
+                refused("approved"),
+            ),
+            "reviewer id is a word": (
+                reviews([review() | {"user": {"id": str(OWNER)}}]),
+                refused("approved"),
+            ),
+            "deleted reviewer": (
+                reviews([review() | {"user": None}]),
+                refused("approved"),
+            ),
+            "approval without a commit": (
+                reviews([review() | {"commit_id": None}]),
+                refused("approved"),
+            ),
+            "no state last": (
+                reviews([review(), review() | {"state": None}]),
+                refused("approved"),
+            ),
+            "reviews are an error object": (
+                {"api": {REVIEWS_PATH: {"message": "Server Error"}}},
+                refused("approved"),
+            ),
+            "no reviews at all": ({"api": {REVIEWS_PATH: None}}, refused("approved")),
+            "author without an id": (
+                {"api": {PULL_PATH: pull_request(user=None), REVIEWS_PATH: [[]]}},
+                refused("approved"),
+            ),
+            "approval on the second page": (
+                reviews([review(user=STRANGER)] * 100, [review()]),
+                proceed,
+            ),
+            "approval, then a comment": (
+                reviews([review(), review("COMMENTED")]),
+                proceed,
+            ),
+            "approval, then a draft": (
+                reviews([review(), review("PENDING")]),
+                proceed,
+            ),
+            "changes requested, then approval": (
+                reviews([review("CHANGES_REQUESTED", OLDER), review()]),
+                proceed,
+            ),
+            "owner's own pull request": (
+                {"api": {PULL_PATH: pull_request(user={"id": OWNER}), REVIEWS_PATH: []}},
+                proceed,
+            ),
+            "pull request event": (
+                event("pull_request", HEAD=HEAD, FINGERPRINT=FINGERPRINT),
+                ("true", HEAD, FINGERPRINT, "", ""),
+            ),
+            "push": (
+                event("push", FINGERPRINT=FINGERPRINT),
+                ("true", MAIN, FINGERPRINT, "", ""),
+            ),
+        }
+        for name, (inputs, expected) in cases.items():
+            with self.subTest(name):
+                result = gate(**inputs)
+                self.assertEqual(result.exit_code, 0, result.stdout)
+                actual = tuple(result.outputs.get(key) for key in OUTPUTS)
+                self.assertEqual(actual, expected)
+
+    def test_gate_fails_closed(self) -> None:
+        strangers = {
+            "another user": {"COMMENTER": str(STRANGER)},
+            "no commenter": {"COMMENTER": ""},
+            "no owner": {"OWNER": ""},
+            "neither": {"COMMENTER": "", "OWNER": ""},
+        }
+        for name, inputs in strangers.items():
+            with self.subTest(name):
+                result = gate(**inputs)
+                self.assertEqual(result.exit_code, 0, result.stdout)
+                actual = tuple(result.outputs.get(key) for key in OUTPUTS)
+                self.assertEqual(actual, ("false", "", "", "", ""))
+                self.assertEqual(result.calls, [])
+
+        failures = {
+            "schedule": event("schedule", FINGERPRINT=FINGERPRINT),
+            "manual run": event("workflow_dispatch", FINGERPRINT=FINGERPRINT),
+            "no fingerprint input": event("push"),
+            "short input": event("push", FINGERPRINT=FINGERPRINT[:-1]),
+            "long input": event("push", FINGERPRINT=f"{FINGERPRINT}a"),
+            "input with a second line": event("push", FINGERPRINT=f"{FINGERPRINT}\nx"),
+            "no pull request": {"api": {PULL_PATH: None}},
+            "no head commit": pull(head={"sha": None, "repo": {"id": 1}}),
+        }
+        for name, inputs in failures.items():
+            with self.subTest(name):
+                result = gate(**inputs)
+                self.assertNotEqual(result.exit_code, 0, result.outputs)
+                self.assertNotEqual(result.outputs.get("proceed"), "true")
+
+    def test_gate_waits_for_mergeable_before_it_refuses(self) -> None:
+        result = gate(**pull(mergeable=None))
+
+        self.assertEqual(result.outputs.get("refusal"), "mergeable")
+        self.assertEqual(result.calls.count(["api", PULL_PATH]), 5)
+
+    def test_gate_reads_every_page_of_reviews(self) -> None:
+        calls = gate().calls
+
+        self.assertIn(["api", "--paginate", "--slurp", REVIEWS_PATH], calls)
+
+    def test_gate_reads_the_values_github_sets(self) -> None:
+        env = find_step(WORKFLOW, "gate", "gate")["env"]
+
+        self.assertEqual(env["COMMENTER"], "${{ github.event.comment.user.id }}")
+        self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
+        self.assertEqual(
+            env["DEFAULT_BRANCH"], "${{ github.event.repository.default_branch }}"
+        )
+        self.assertEqual(env["FINGERPRINT"], "${{ inputs.fingerprint }}")
+
+
+STUB_TOFU = """#!/bin/sh
+echo "$1" >>"$TOFU_CALLS"
+[ "$1" != plan ] || exit "$PLAN_EXIT"
+"""
+
+
+def apply(planned: str, plan_exit: int = 0) -> tuple[StepResult, list[str]]:
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        tofu = directory / "tofu"
+        tofu.write_text(STUB_TOFU)
+        tofu.chmod(0o755)
+        calls = directory / "tofu-calls"
+        calls.touch()
+        env = {
+            # No folder here holds a real tofu, so a lost stub cannot apply anything.
+            "PATH": f"{directory}{os.pathsep}/usr/bin{os.pathsep}/bin",
+            "RUNNER_TEMP": temporary,
+            "TOFU_CALLS": str(calls),
+            "PLAN_EXIT": str(plan_exit),
+            "REVIEWED": FINGERPRINT,
+            "PLANNED": planned,
+        }
+        result = run_step(WORKFLOW, "run", "apply", env, {}, directory)
+        return result, calls.read_text().split()
+
+
+class RunTest(unittest.TestCase):
+    def test_apply_runs_only_the_reviewed_plan(self) -> None:
+        cases = {
+            "reviewed plan": (FINGERPRINT, 0, 0, "applied", ["apply", "plan"]),
+            "changed plan": ("0" * 16, 0, 0, "stale", []),
+            "no fingerprint": ("", 0, 0, "stale", []),
+            "changes left": (FINGERPRINT, 2, 2, None, ["apply", "plan"]),
+        }
+        for name, (planned, plan_exit, exit_code, outcome, ran) in cases.items():
+            with self.subTest(name):
+                result, calls = apply(planned, plan_exit)
+                self.assertEqual(result.exit_code, exit_code, result.stdout)
+                self.assertEqual(result.outputs.get("outcome"), outcome)
+                self.assertEqual(calls, ran)
+
+
+RUN_URL = f"https://github.example/{REPO}/actions/runs/99"
+COMMENTS_PATH = f"repos/{REPO}/issues/7/comments"
+NEW_FINGERPRINT = "0123456789abcdef"
+APPLY_BLOCK = f"```\n/apply alpha {HEAD} {NEW_FINGERPRINT}\n```"
+PLAN_TEXT = "  # terraform_data.single will be created"
+
+
+def reply(**changed: str) -> str:
+    """The body the report step posts for a successful apply with `changed` applied."""
+    env = {
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_SERVER_URL": "https://github.example",
+        "GITHUB_RUN_ID": "99",
+        "TARGET": "alpha",
+        "COMMIT": HEAD,
+        "PULL": "7",
+        "REFUSAL": "",
+        "RESULT": "success",
+        "OUTCOME": "applied",
+        "FINGERPRINT": NEW_FINGERPRINT,
+        "ADD": "2",
+        "CHANGE": "1",
+        "DESTROY": "0",
+        "TEXT": PLAN_TEXT,
+    }
+    result = run_step(
+        WORKFLOW, "report", "report", env | changed, {COMMENTS_PATH: {}}, HERE
+    )
+    if result.exit_code != 0 or len(result.calls) != 1:
+        raise AssertionError(result)
+    (body,) = (arg for arg in result.calls[0] if arg.startswith("body="))
+    return body.removeprefix("body=")
+
+
+class ReportTest(unittest.TestCase):
+    def test_an_apply_gives_its_counts_and_asks_for_the_merge(self) -> None:
+        self.assertEqual(
+            reply(),
+            "Applied: alpha @ 3f2a1c9\n"
+            "2 added, 1 changed, 0 destroyed. A fresh plan shows no changes.\n"
+            "Merge this pull request now.",
+        )
+
+    def test_a_stale_plan_gives_the_new_plan_and_apply_line(self) -> None:
+        body = reply(OUTCOME="stale")
+
+        self.assertTrue(body.startswith("Apply stopped: alpha @ 3f2a1c9\n"), body)
+        self.assertIn("changed since it was reviewed", body)
+        self.assertIn("Nothing was applied.", body)
+        self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
+        self.assertIn(f"```text\n{PLAN_TEXT}\n```", body)
+        self.assertTrue(body.endswith(APPLY_BLOCK), body)
+
+    def test_run_job_outputs_are_not_trusted(self) -> None:
+        hostile = "````\n```\n@everyone\n/apply alpha 0000000 0000000000000000"
+        body = reply(OUTCOME="stale", TEXT=hostile)
+        self.assertIn(f"`````text\n{hostile}\n`````", body)
+        self.assertTrue(body.endswith(APPLY_BLOCK), body)
+
+        for fingerprint in ("", "9b1de07a", f"{NEW_FINGERPRINT}\n@everyone"):
+            with self.subTest(fingerprint=fingerprint):
+                body = reply(OUTCOME="stale", FINGERPRINT=fingerprint)
+                self.assertNotIn("/apply", body)
+                self.assertNotIn("@everyone", body)
+
+        for outcome in ("applied", "stale"):
+            for name in ("ADD", "CHANGE", "DESTROY"):
+                with self.subTest(outcome=outcome, count=name):
+                    changed = {"OUTCOME": outcome, name: "1 @everyone"}
+                    self.assertNotIn("@everyone", reply(**changed))
+
+        self.assertIn("withheld", reply(OUTCOME="stale", TEXT=""))
+
+    def test_a_run_that_did_not_finish_warns_of_changes(self) -> None:
+        cases = {
+            "failed": ({"RESULT": "failure", "OUTCOME": ""}, "Apply failed"),
+            "failed after the apply": ({"RESULT": "failure"}, "Apply failed"),
+            "no outcome": ({"OUTCOME": ""}, "Apply failed"),
+            "unknown outcome": ({"OUTCOME": "@everyone"}, "Apply failed"),
+            "cancelled": ({"RESULT": "cancelled", "OUTCOME": ""}, "Apply cancelled"),
+        }
+        for name, (changed, title) in cases.items():
+            with self.subTest(name):
+                body = reply(**changed)
+                self.assertTrue(body.startswith(f"{title}: alpha @ 3f2a1c9\n"), body)
+                self.assertIn("Some changes may already have been made.", body)
+                self.assertIn("comment `/plan` to see what is left", body)
+                self.assertIn(RUN_URL, body)
+                for claim in ("/apply", "Nothing was", "no changes", "@everyone"):
+                    self.assertNotIn(claim, body)
+
+    def test_a_refusal_names_the_rule_and_its_fix(self) -> None:
+        fixes = {
+            "command": "apply line",
+            "same-repo": "fork",
+            "mergeable": "conflicts",
+            "undiverged": "default branch",
+            "head": "`/plan`",
+            "approved": "has not approved commit 3f2a1c9",
+        }
+        for rule, fix in fixes.items():
+            with self.subTest(rule):
+                body = reply(REFUSAL=rule, RESULT="skipped", OUTCOME="")
+                title, sentence = body.split("\n")
+                self.assertEqual(title, "Apply refused: alpha @ 3f2a1c9")
+                self.assertTrue(sentence.startswith(f"Rule not met: {rule}. "), body)
+                self.assertIn(fix, sentence)
+
+    def test_report_takes_commit_and_pull_request_from_the_gate(self) -> None:
+        env = find_step(WORKFLOW, "report", "report")["env"]
+
+        self.assertEqual(env["COMMIT"], "${{ needs.gate.outputs.commit }}")
+        self.assertEqual(env["PULL"], "${{ needs.gate.outputs.pull }}")
+        self.assertEqual(env["REFUSAL"], "${{ needs.gate.outputs.refusal }}")
+
+
+if __name__ == "__main__":
+    unittest.main()

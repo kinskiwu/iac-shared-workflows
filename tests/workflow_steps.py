@@ -1,4 +1,4 @@
-"""Run one workflow step's script offline, with a stub `gh`."""
+"""Run one workflow step's script offline, with a stub `gh` and a `sleep` that returns at once."""
 
 import json
 import os
@@ -77,6 +77,9 @@ def run_step(
         gh = scratch / "gh"
         gh.write_text(STUB_GH)
         gh.chmod(0o755)
+        sleep = scratch / "sleep"
+        sleep.write_text("#!/bin/sh\n")
+        sleep.chmod(0o755)
         (scratch / "responses.json").write_text(json.dumps(responses))
         output, calls = scratch / "output", scratch / "calls"
         output.touch()

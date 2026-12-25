@@ -33,10 +33,75 @@ jobs:
       target: selftest-b
       root: tests/fixture/alpha
 
+  apply:
+    name: apply
+    needs: plan-a
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the reviewed commit
+      id-token: write # token for the apply identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/apply.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-apply
+      root: tests/fixture/alpha
+      fingerprint: ${{ needs.plan-a.outputs.fingerprint }}
+
+  apply-stale:
+    name: apply-stale
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the reviewed commit
+      id-token: write # token for the apply identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/apply.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-stale
+      root: tests/fixture/alpha
+      fingerprint: "0000000000000000"
+
+  # Proves that OpenTofu itself refuses a plan made before the state changed.
+  saved-plan:
+    name: saved-plan
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the fixture
+    concurrency:
+      group: selftest-saved-plan-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: tests/fixture/alpha
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.6
+          cache: false
+          working_directory: tests/fixture/alpha
+      - run: |
+          set -euo pipefail
+
+          tofu init -input=false -lockfile=readonly
+          tofu plan -input=false -out="$RUNNER_TEMP/tfplan"
+          tofu apply -input=false -auto-approve
+
+          log="$RUNNER_TEMP/apply.log"
+          if tofu apply -input=false -no-color "$RUNNER_TEMP/tfplan" 2>&1 | tee "$log"; then
+            echo "::error::OpenTofu applied a stale plan"
+            exit 1
+          fi
+          # The message OpenTofu prints when the state serial moved since the plan.
+          grep -F "Saved plan is stale" "$log"
+
   verdict:
     name: verdict
-    needs: [plan-a, plan-b]
-    # A failed plan must fail this job, because a skipped check counts as passing.
+    needs: [plan-a, plan-b, apply, apply-stale, saved-plan]
+    # A failed job must fail this job, because a skipped check counts as passing.
     if: >-
       !cancelled() &&
       (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -48,14 +113,21 @@ jobs:
       cancel-in-progress: true
     steps:
       - env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
           A_OUTCOME: ${{ needs.plan-a.outputs.outcome }}
           A_FINGERPRINT: ${{ needs.plan-a.outputs.fingerprint }}
           B_OUTCOME: ${{ needs.plan-b.outputs.outcome }}
           B_FINGERPRINT: ${{ needs.plan-b.outputs.fingerprint }}
+          APPLY_OUTCOME: ${{ needs.apply.outputs.outcome }}
+          STALE_OUTCOME: ${{ needs.apply-stale.outputs.outcome }}
         run: |
           set -euo pipefail
 
           echo "plan-a: $A_OUTCOME $A_FINGERPRINT"
           echo "plan-b: $B_OUTCOME $B_FINGERPRINT"
+          echo "apply: $APPLY_OUTCOME"
+          echo "apply-stale: $STALE_OUTCOME"
+          jq -e 'all(. == "success")' <<<"$RESULTS"
           [[ $A_OUTCOME == changes && $B_OUTCOME == changes ]]
           [[ -n $A_FINGERPRINT && $A_FINGERPRINT == "$B_FINGERPRINT" ]]
+          [[ $APPLY_OUTCOME == applied && $STALE_OUTCOME == stale ]]

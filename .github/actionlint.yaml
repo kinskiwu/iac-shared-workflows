@@ -2,3 +2,9 @@
 self-hosted-runner:
   labels:
     - ubuntu-26.04
+
+# actionlint 1.7.12 does not know the `queue` key under `concurrency`.
+paths:
+  .github/workflows/apply.yml:
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$'
