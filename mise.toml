@@ -1,0 +1,23 @@
+[tools]
+opentofu = "1.13.13"
+actionlint = "1.7.12"
+zizmor = "1.33.1"
+shellcheck = "0.12.0"
+yq = "4.55.1"
+jq = "1.8.2"
+
+[tasks.lint]
+description = "Lint the workflows and the OpenTofu files"
+run = [
+  "actionlint",
+  "zizmor --offline --persona auditor .github",
+  "tofu fmt -check -recursive",
+]
+
+[tasks.test]
+description = "Run the offline tests"
+run = "python3 -B -m unittest discover -s tests"
+
+[tasks.check]
+description = "Lint and test"
+depends = ["lint", "test"]
