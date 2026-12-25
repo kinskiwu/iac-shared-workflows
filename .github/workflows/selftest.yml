@@ -60,16 +60,76 @@ jobs:
       root: tests/fixture/alpha
       fingerprint: "0000000000000000"
 
-  # Proves that OpenTofu itself refuses a plan made before the state changed.
+  # The jobs above set no tool, so they also prove the default.
+  plan-a-terraform:
+    name: plan-a-terraform
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the planned commit
+      id-token: write # token for the plan identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-terraform-a
+      root: tests/fixture/alpha
+      tool: terraform
+
+  plan-b-terraform:
+    name: plan-b-terraform
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the planned commit
+      id-token: write # token for the plan identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-terraform-b
+      root: tests/fixture/alpha
+      tool: terraform
+
+  apply-terraform:
+    name: apply-terraform
+    needs: plan-a-terraform
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the reviewed commit
+      id-token: write # token for the apply identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/apply.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-terraform-apply
+      root: tests/fixture/alpha
+      tool: terraform
+      fingerprint: ${{ needs.plan-a-terraform.outputs.fingerprint }}
+
+  apply-stale-terraform:
+    name: apply-stale-terraform
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the reviewed commit
+      id-token: write # token for the apply identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/apply.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-terraform-stale
+      root: tests/fixture/alpha
+      tool: terraform
+      fingerprint: "0000000000000000"
+
+  # Proves that each tool itself refuses a plan made before the state changed.
   saved-plan:
     name: saved-plan
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [tofu, terraform]
     permissions:
       contents: read # check out the fixture
     concurrency:
-      group: selftest-saved-plan-${{ github.event.pull_request.number || github.ref }}
+      group: selftest-saved-plan-${{ matrix.tool }}-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
     defaults:
       run:
@@ -83,24 +143,35 @@ jobs:
           version: 2026.12.6
           cache: false
           working_directory: tests/fixture/alpha
-      - run: |
+      - env:
+          TOOL: ${{ matrix.tool }}
+        run: |
           set -euo pipefail
 
-          tofu init -input=false -lockfile=readonly
-          tofu plan -input=false -out="$RUNNER_TEMP/tfplan"
-          tofu apply -input=false -auto-approve
+          "$TOOL" init -input=false -lockfile=readonly
+          "$TOOL" plan -input=false -out="$RUNNER_TEMP/tfplan"
+          "$TOOL" apply -input=false -auto-approve
 
           log="$RUNNER_TEMP/apply.log"
-          if tofu apply -input=false -no-color "$RUNNER_TEMP/tfplan" 2>&1 | tee "$log"; then
-            echo "::error::OpenTofu applied a stale plan"
+          if "$TOOL" apply -input=false -no-color "$RUNNER_TEMP/tfplan" 2>&1 | tee "$log"; then
+            echo "::error::$TOOL applied a stale plan"
             exit 1
           fi
-          # The message OpenTofu prints when the state serial moved since the plan.
+          # The message both tools print when the state serial moved since the plan.
           grep -F "Saved plan is stale" "$log"
 
   verdict:
     name: verdict
-    needs: [plan-a, plan-b, apply, apply-stale, saved-plan]
+    needs:
+      - plan-a
+      - plan-b
+      - apply
+      - apply-stale
+      - plan-a-terraform
+      - plan-b-terraform
+      - apply-terraform
+      - apply-stale-terraform
+      - saved-plan
     # A failed job must fail this job, because a skipped check counts as passing.
     if: >-
       !cancelled() &&
@@ -114,20 +185,22 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ toJSON(needs.*.result) }}
-          A_OUTCOME: ${{ needs.plan-a.outputs.outcome }}
-          A_FINGERPRINT: ${{ needs.plan-a.outputs.fingerprint }}
-          B_OUTCOME: ${{ needs.plan-b.outputs.outcome }}
-          B_FINGERPRINT: ${{ needs.plan-b.outputs.fingerprint }}
-          APPLY_OUTCOME: ${{ needs.apply.outputs.outcome }}
-          STALE_OUTCOME: ${{ needs.apply-stale.outputs.outcome }}
+          TOFU: >-
+            ${{ needs.plan-a.outputs.outcome }} ${{ needs.plan-b.outputs.outcome }}
+            ${{ needs.apply.outputs.outcome }} ${{ needs.apply-stale.outputs.outcome }}
+          TOFU_A: ${{ needs.plan-a.outputs.fingerprint }}
+          TOFU_B: ${{ needs.plan-b.outputs.fingerprint }}
+          TERRAFORM: >-
+            ${{ needs.plan-a-terraform.outputs.outcome }} ${{ needs.plan-b-terraform.outputs.outcome }}
+            ${{ needs.apply-terraform.outputs.outcome }} ${{ needs.apply-stale-terraform.outputs.outcome }}
+          TERRAFORM_A: ${{ needs.plan-a-terraform.outputs.fingerprint }}
+          TERRAFORM_B: ${{ needs.plan-b-terraform.outputs.fingerprint }}
         run: |
           set -euo pipefail
 
-          echo "plan-a: $A_OUTCOME $A_FINGERPRINT"
-          echo "plan-b: $B_OUTCOME $B_FINGERPRINT"
-          echo "apply: $APPLY_OUTCOME"
-          echo "apply-stale: $STALE_OUTCOME"
+          echo "tofu: $TOFU, fingerprints $TOFU_A $TOFU_B"
+          echo "terraform: $TERRAFORM, fingerprints $TERRAFORM_A $TERRAFORM_B"
           jq -e 'all(. == "success")' <<<"$RESULTS"
-          [[ $A_OUTCOME == changes && $B_OUTCOME == changes ]]
-          [[ -n $A_FINGERPRINT && $A_FINGERPRINT == "$B_FINGERPRINT" ]]
-          [[ $APPLY_OUTCOME == applied && $STALE_OUTCOME == stale ]]
+          [[ $TOFU == "changes changes applied stale" && $TERRAFORM == "$TOFU" ]]
+          [[ -n $TOFU_A && $TOFU_A == "$TOFU_B" ]]
+          [[ -n $TERRAFORM_A && $TERRAFORM_A == "$TERRAFORM_B" ]]
