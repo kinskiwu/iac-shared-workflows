@@ -1,0 +1,291 @@
+name: apply
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: The name used in comments and environments
+        type: string
+        required: true
+      root:
+        description: The directory to run in
+        type: string
+        required: true
+      fingerprint:
+        description: The reviewed plan, for pull_request and push; a comment names its own
+        type: string
+        default: ""
+    outputs:
+      outcome:
+        description: applied, stale, refused or skipped; empty when the apply failed
+        value: >-
+          ${{ jobs.gate.outputs.refusal != '' && 'refused' ||
+          jobs.gate.outputs.proceed == 'false' && 'skipped' ||
+          jobs.run.outputs.outcome }}
+
+permissions: {}
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # compare the commit with the default branch
+      pull-requests: read # read the pull request and its reviews
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+      commit: ${{ steps.gate.outputs.commit }}
+      pull: ${{ steps.gate.outputs.pull }}
+      fingerprint: ${{ steps.gate.outputs.fingerprint }}
+      refusal: ${{ steps.gate.outputs.refusal }}
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          COMMENT: ${{ github.event.comment.body }}
+          COMMENTER: ${{ github.event.comment.user.id }}
+          OWNER: ${{ github.event.repository.owner.id }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PULL: ${{ github.event.issue.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          FINGERPRINT: ${{ inputs.fingerprint }}
+        run: |
+          set -euo pipefail
+
+          decide() {
+            {
+              echo "proceed=$1"
+              echo "commit=$2"
+              echo "pull=${2:+$PULL}"
+              echo "refusal=$3"
+              echo "fingerprint=${4-}"
+            } >>"$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          from_event() {
+            [[ $FINGERPRINT =~ ^[0-9a-f]{16}$ ]] || {
+              echo "::error::The fingerprint input must be 16 lowercase hex characters"
+              exit 1
+            }
+            decide true "$1" "" "$FINGERPRINT"
+          }
+
+          case $GITHUB_EVENT_NAME in
+            issue_comment) ;;
+            push) from_event "$GITHUB_SHA" ;;
+            pull_request) from_event "$HEAD" ;;
+            *)
+              echo "::error::apply.yml does not run on $GITHUB_EVENT_NAME"
+              exit 1
+              ;;
+          esac
+
+          [[ -n $COMMENTER && -n $OWNER && $COMMENTER == "$OWNER" ]] || decide false "" ""
+
+          # read takes the first line only; IFS drops a Windows line ending.
+          IFS=$' \t\r' read -ra words <<<"$COMMENT"
+          [[ ${words[0]-} == /apply && ${words[1]-} == "$TARGET" ]] || decide false "" ""
+
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL")
+          head=$(jq -er '.head.sha | strings' <<<"$pr")
+          [[ ${#words[@]} == 4 && ${words[2]} =~ ^[0-9a-f]{40}$ && ${words[3]} =~ ^[0-9a-f]{16}$ ]] ||
+            decide false "$head" command
+          commit=${words[2]}
+
+          jq -e '(.head.repo.id | type) == "number" and .head.repo.id == .base.repo.id' <<<"$pr" >/dev/null ||
+            decide false "$commit" same-repo
+
+          # GitHub computes mergeable in the background, so null means "ask again".
+          tries=1
+          while ((tries < 5)) && jq -e '.state == "open" and .mergeable == null' <<<"$pr" >/dev/null; do
+            sleep 3
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL")
+            tries=$((tries + 1))
+          done
+          jq -e '.state == "open" and .mergeable == true' <<<"$pr" >/dev/null ||
+            decide false "$commit" mergeable
+
+          jq -e --arg branch "$DEFAULT_BRANCH" '.base.ref == $branch' <<<"$pr" >/dev/null ||
+            decide false "$commit" undiverged
+          comparison=$(gh api "repos/$GITHUB_REPOSITORY/compare/$DEFAULT_BRANCH...$commit")
+          jq -e '.behind_by == 0' <<<"$comparison" >/dev/null ||
+            decide false "$commit" undiverged
+
+          jq -e --arg commit "$commit" '.head.sha == $commit' <<<"$pr" >/dev/null ||
+            decide false "$commit" head
+
+          # GitHub does not let an author approve their own pull request.
+          if ! jq -e --argjson owner "$OWNER" '.user.id == $owner' <<<"$pr" >/dev/null; then
+            reviews=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PULL/reviews?per_page=100")
+            # GitHub lists reviews oldest first.
+            jq -e --argjson owner "$OWNER" --arg commit "$commit" '
+              [.[][] | select(.user.id == $owner and .state != "COMMENTED" and .state != "PENDING")]
+              | last | .state == "APPROVED" and .commit_id == $commit' <<<"$reviews" >/dev/null ||
+              decide false "$commit" approved
+          fi
+
+          decide true "$commit" "" "${words[3]}"
+
+  run:
+    name: run
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    environment: ${{ inputs.target }}
+    # The default queue holds one waiting apply and drops the rest.
+    concurrency:
+      group: apply-${{ inputs.target }}
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      contents: read # check out the reviewed commit
+      id-token: write # token for the apply identity
+    outputs:
+      outcome: ${{ steps.apply.outputs.outcome }}
+      fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
+      add: ${{ steps.text.outputs.add }}
+      change: ${{ steps.text.outputs.change }}
+      destroy: ${{ steps.text.outputs.destroy }}
+      text: ${{ steps.text.outputs.text }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.root }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.6
+          cache: false
+          working_directory: ${{ inputs.root }}
+      - id: plan
+        run: |
+          set -euo pipefail
+
+          tofu init -input=false -lockfile=readonly
+          tofu plan -input=false -out="$RUNNER_TEMP/tfplan"
+      - id: fingerprint
+        run: |
+          set -euo pipefail
+
+          sum=$(tofu show -json "$RUNNER_TEMP/tfplan" |
+            jq -cS '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+                     | {address, change}] | sort_by(.address)' |
+            sha256sum)
+          echo "fingerprint=${sum:0:16}" >>"$GITHUB_OUTPUT"
+      - id: text
+        run: |
+          set -euo pipefail
+
+          tofu show -json "$RUNNER_TEMP/tfplan" |
+            jq -r '[.resource_changes[]?.change.actions]
+                   | "add=\(map(select(index("create"))) | length)",
+                     "change=\(map(select(index("update"))) | length)",
+                     "destroy=\(map(select(index("delete"))) | length)"' >>"$GITHUB_OUTPUT"
+
+          full="$RUNNER_TEMP/plan.txt"
+          tofu show -no-color "$RUNNER_TEMP/tfplan" >"$full"
+          limit=60000 # a comment holds 65,536 characters
+          # iconv -c drops the character the cut splits, and may report that as a failure.
+          text=$(head -c "$limit" "$full" | { iconv -c -f UTF-8 -t UTF-8 || true; })
+          (($(wc -c <"$full") <= limit)) || text+=$'\nThe plan text is cut here. The run log holds the full plan.'
+
+          # The plan text is untrusted, so it must not be able to end its own output.
+          delimiter=$(openssl rand -hex 16)
+          printf 'text<<%s\n%s\n%s\n' "$delimiter" "$text" "$delimiter" >>"$GITHUB_OUTPUT"
+      - id: apply
+        env:
+          REVIEWED: ${{ needs.gate.outputs.fingerprint }}
+          PLANNED: ${{ steps.fingerprint.outputs.fingerprint }}
+        run: |
+          set -euo pipefail
+
+          if [[ $PLANNED != "$REVIEWED" ]]; then
+            echo "outcome=stale" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          tofu apply -input=false "$RUNNER_TEMP/tfplan"
+          # Exit code 2 means changes are left, which fails the step.
+          tofu plan -input=false -detailed-exitcode
+          echo "outcome=applied" >>"$GITHUB_OUTPUT"
+
+  report:
+    name: report
+    needs: [gate, run]
+    if: >-
+      always() && github.event_name == 'issue_comment' &&
+      (needs.gate.outputs.proceed == 'true' || needs.gate.outputs.refusal != '')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # post the reply
+    steps:
+      - id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          COMMIT: ${{ needs.gate.outputs.commit }}
+          PULL: ${{ needs.gate.outputs.pull }}
+          REFUSAL: ${{ needs.gate.outputs.refusal }}
+          RESULT: ${{ needs.run.result }}
+          # Pull request code runs in the run job, so none of its outputs is trusted.
+          OUTCOME: ${{ needs.run.outputs.outcome }}
+          FINGERPRINT: ${{ needs.run.outputs.fingerprint }}
+          ADD: ${{ needs.run.outputs.add }}
+          CHANGE: ${{ needs.run.outputs.change }}
+          DESTROY: ${{ needs.run.outputs.destroy }}
+          TEXT: ${{ needs.run.outputs.text }}
+        run: |
+          set -euo pipefail
+
+          title="$TARGET @ ${COMMIT:0:7}"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          unfinished="Some changes may already have been made. See [the run]($run_url), then comment \`/plan\` to see what is left."
+          counted=false
+          [[ $ADD,$CHANGE,$DESTROY =~ ^[0-9]+,[0-9]+,[0-9]+$ ]] && counted=true
+
+          if [[ -n $REFUSAL ]]; then
+            case $REFUSAL in
+              command) fix="Comment the apply line from a \`/plan\` reply, unchanged." ;;
+              same-repo) fix="Push the branch to this repository; a fork is not applied." ;;
+              mergeable) fix="Reopen the pull request or resolve its conflicts, then comment the apply line again." ;;
+              undiverged) fix="Point the pull request at the default branch, update it, then comment \`/plan\`." ;;
+              head) fix="Comment \`/plan\` and use the apply line from its reply." ;;
+              approved) fix="The owner has not approved commit ${COMMIT:0:7}; approve it, then comment the apply line again." ;;
+            esac
+            body="Apply refused: $title"$'\n'"Rule not met: $REFUSAL. $fix"
+          elif [[ $RESULT == cancelled ]]; then
+            body="Apply cancelled: $title"$'\n'"$unfinished"
+          elif [[ $RESULT != success || ($OUTCOME != applied && $OUTCOME != stale) ]]; then
+            body="Apply failed: $title"$'\n'"$unfinished"
+          elif [[ $OUTCOME == applied ]]; then
+            body="Applied: $title"$'\n'
+            [[ $counted == true ]] && body+="$ADD added, $CHANGE changed, $DESTROY destroyed. "
+            body+="A fresh plan shows no changes."$'\n'"Merge this pull request now."
+          else
+            body="Apply stopped: $title"$'\n'"Nothing was applied. The plan changed since it was reviewed."
+            [[ $counted == true ]] && body+=$'\n'"$ADD to add, $CHANGE to change, $DESTROY to destroy."
+
+            if [[ -z $TEXT ]]; then
+              body+=$'\n\n'"The plan text was withheld, because it may hold a secret. See [the run]($run_url)."
+            else
+              fence='```'
+              while [[ $TEXT == *"$fence"* ]]; do fence+='`'; done
+              body+=$'\n\n<details><summary>Plan text</summary>\n\n'
+              body+="${fence}text"$'\n'"$TEXT"$'\n'"$fence"$'\n\n</details>'
+            fi
+
+            if [[ $FINGERPRINT =~ ^[0-9a-f]{16}$ ]]; then
+              body+=$'\n\nTo apply the new plan, comment:\n\n```\n'
+              body+="/apply $TARGET $COMMIT $FINGERPRINT"$'\n```'
+            fi
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PULL/comments" -f body="$body" >/dev/null
