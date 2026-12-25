@@ -224,13 +224,13 @@ A plan reply can also hold one of these lines:
 
 ```text
 Plan refused: <target> @ <commit>
-Rule not met: <rule>. <fix>
+<reason and next step>
 ```
 
-| Rule | Reply text | Cause | Do this |
-|---|---|---|---|
-| `command` | ``Comment `/plan` or `/plan <target>`, with nothing after it.`` | Extra words after the target | Comment `/plan <target>` |
-| `same-repo` | `Push the branch to this repository; a fork is not planned.` | The branch is in a fork | Push the branch to this repo and open a pull request from it |
+| Reply says | Cause | Do this |
+|---|---|---|
+| ``Extra words after the target. Comment `/plan` or `/plan <target>` only.`` | Words after the target | Comment `/plan <target>` |
+| `Branch is in a fork. Push it to this repository.` | The pull request comes from a fork | Push the branch to this repo and open a pull request from it |
 
 ### Apply replies
 
@@ -246,7 +246,7 @@ Apply stopped, because the changes no longer match what you reviewed:
 
 ```text
 Apply stopped: <target> @ <commit>
-Nothing was applied. The plan changed since it was reviewed.
+Nothing applied: the plan changed since your review.
 <n> to add, <n> to change, <n> to destroy.
 
 <plan text, collapsed>
@@ -262,14 +262,14 @@ Apply failed:
 
 ```text
 Apply failed: <target> @ <commit>
-Some changes may already have been made. See [the run](<url>), then comment `/plan` to see what is left.
+Changes may be partly applied. Check [the run](<url>), then `/plan`.
 ```
 
 Apply cancelled:
 
 ```text
 Apply cancelled: <target> @ <commit>
-Some changes may already have been made. See [the run](<url>), then comment `/plan` to see what is left.
+Changes may be partly applied. Check [the run](<url>), then `/plan`.
 ```
 
 With local state, as in v0.1, that plan shows every change again.
@@ -282,28 +282,28 @@ With local state, as in v0.1, that plan shows every change again.
 
 ```text
 Apply refused: <target> @ <commit>
-Rule not met: <rule>. <fix>
+<reason and next step>
 ```
 
-The rules are checked in this order. The reply names the first one that fails.
+The checks run in this order. The reply gives the first one that fails.
 
-| Rule | Reply text | Cause | Do this |
-|---|---|---|---|
-| `command` | ``Comment the apply line from a `/plan` reply, unchanged.`` | The line is incomplete or edited | Copy the whole apply line |
-| `same-repo` | `Push the branch to this repository; a fork is not applied.` | The branch is in a fork | Push the branch to this repo and open a pull request from it |
-| `head` | ``Comment `/plan` and use the apply line from its reply.`` | A commit landed after that plan | Comment `/plan` |
-| `mergeable` | ``Reopen the pull request and comment the apply line again, or resolve its conflicts and comment `/plan` for a new apply line.`` | Closed, has conflicts, or GitHub had not finished checking | See below |
-| `undiverged` | ``Point the pull request at the default branch, update it, then comment `/plan`.`` | Wrong base branch, or the branch is behind | Change the base or update the branch, then comment `/plan` |
-| `approved` | `The owner has not approved commit <commit>; approve it, then comment the apply line again.` | Your latest review of this commit is not an approval | Approve the pull request, then comment the same line |
+| Reply says | Cause | Do this |
+|---|---|---|
+| ``Apply line incomplete or edited. Paste it unchanged from a `/plan` reply.`` | Part of the line is missing or changed | Copy the whole apply line |
+| `Branch is in a fork. Push it to this repository.` | The pull request comes from a fork | Push the branch to this repo and open a pull request from it |
+| ``A newer commit landed. Comment `/plan` again.`` | A commit landed after that plan | Comment `/plan` |
+| ``Not mergeable. If closed, reopen and retry. If conflicted, resolve and `/plan` again.`` | Closed, has conflicts, or GitHub had not finished checking | See below |
+| ``Behind the default branch, or wrong base. Update it, then `/plan`.`` | Wrong base branch, or the branch is behind | Change the base or update the branch, then comment `/plan` |
+| ``Not approved. Approve `<commit>`, then comment the apply line again.`` | Your latest review of this commit is not an approval | Approve the pull request, then comment the same line |
 
-For `mergeable`:
+For `Not mergeable`:
 
 - **Merged pull request:** nothing to reopen. Open a new pull request.
 - **Closed pull request:** reopen it, then comment the same line.
 - **Conflicts:** resolve them and push. That makes a new commit, so comment `/plan` and use the new line.
 - **Neither:** comment the same line again.
 
-After `undiverged`, updating the branch also makes a new commit. Approve that commit before you apply.
+Updating a branch that is behind also makes a new commit. Approve that commit before you apply.
 
 ### No reply
 

@@ -398,8 +398,7 @@ class ReportTest(unittest.TestCase):
         body = reply(OUTCOME="stale")
 
         self.assertTrue(body.startswith("Apply stopped: alpha @ 3f2a1c9\n"), body)
-        self.assertIn("changed since it was reviewed", body)
-        self.assertIn("Nothing was applied.", body)
+        self.assertIn("Nothing applied: the plan changed since your review.", body)
         self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
         self.assertIn(f"```diff\n{PLAN_TEXT}\n```", body)
         self.assertTrue(body.endswith(APPLY_BLOCK), body)
@@ -441,28 +440,23 @@ class ReportTest(unittest.TestCase):
             with self.subTest(name):
                 body = reply(**changed)
                 self.assertTrue(body.startswith(f"{title}: alpha @ 3f2a1c9\n"), body)
-                self.assertIn("Some changes may already have been made.", body)
-                self.assertIn("comment `/plan` to see what is left", body)
-                self.assertIn(RUN_URL, body)
+                self.assertIn(f"Changes may be partly applied. Check [the run]({RUN_URL}), then `/plan`.", body)
                 for claim in ("/apply", "Nothing was", "no changes", "@everyone"):
                     self.assertNotIn(claim, body)
 
-    def test_a_refusal_names_the_rule_and_its_fix(self) -> None:
-        fixes = {
-            "command": "apply line",
-            "same-repo": "fork",
-            "mergeable": "conflicts and comment `/plan` for a new apply line",
-            "undiverged": "default branch",
-            "head": "`/plan`",
-            "approved": "has not approved commit 3f2a1c9",
+    def test_a_refusal_says_why_and_what_to_do(self) -> None:
+        sentences = {
+            "command": "Apply line incomplete or edited. Paste it unchanged from a `/plan` reply.",
+            "same-repo": "Branch is in a fork. Push it to this repository.",
+            "mergeable": "Not mergeable. If closed, reopen and retry. If conflicted, resolve and `/plan` again.",
+            "undiverged": "Behind the default branch, or wrong base. Update it, then `/plan`.",
+            "head": "A newer commit landed. Comment `/plan` again.",
+            "approved": "Not approved. Approve `3f2a1c9`, then comment the apply line again.",
         }
-        for rule, fix in fixes.items():
+        for rule, sentence in sentences.items():
             with self.subTest(rule):
-                body = reply(REFUSAL=rule, RESULT="skipped", OUTCOME="")
-                title, sentence = body.split("\n")
-                self.assertEqual(title, "Apply refused: alpha @ 3f2a1c9")
-                self.assertTrue(sentence.startswith(f"Rule not met: {rule}. "), body)
-                self.assertIn(fix, sentence)
+                refused = reply(REFUSAL=rule, RESULT="skipped", OUTCOME="")
+                self.assertEqual(refused, f"Apply refused: alpha @ 3f2a1c9\n{sentence}")
 
     def test_report_takes_commit_and_pull_request_from_the_gate(self) -> None:
         env = find_step(WORKFLOW, "report", "report")["env"]

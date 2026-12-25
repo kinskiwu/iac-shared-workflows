@@ -299,11 +299,11 @@ class ReportTest(unittest.TestCase):
             ),
             "wrong words": (
                 {"RESULT": "skipped", "REFUSAL": "command"},
-                ("Plan refused: alpha @ 3f2a1c9", "Rule not met: command.", "`/plan alpha`"),
+                ("Plan refused: alpha @ 3f2a1c9", "Extra words after the target.", "`/plan alpha`"),
             ),
             "fork": (
                 {"RESULT": "skipped", "REFUSAL": "same-repo"},
-                ("Plan refused: alpha @ 3f2a1c9", "Rule not met: same-repo.", "fork"),
+                ("Plan refused: alpha @ 3f2a1c9", "Branch is in a fork. Push it to this repository."),
             ),
         }
         for name, (changed, expected) in cases.items():
