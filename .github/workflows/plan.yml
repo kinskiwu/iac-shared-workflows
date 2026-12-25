@@ -213,11 +213,11 @@ jobs:
               command) fix="Extra words after the target. Comment \`/plan\` or \`/plan $TARGET\` only." ;;
               same-repo) fix="Branch is in a fork. Push it to this repository." ;;
             esac
-            body="Plan refused: $title"$'\n'"$fix"
+            body="🔴 Plan refused: $title"$'\n'"$fix"
           elif [[ $RESULT == cancelled ]]; then
             body="Plan cancelled: $title"$'\n'"A newer \`/plan\` replaced it, or the run was stopped. See [the run]($run_url)."
           elif [[ $RESULT != success ]]; then
-            body="Plan failed: $title"$'\n'"The run job ended with $RESULT. See [the run]($run_url)."
+            body="🟡 Plan failed: $title"$'\n'"The run job ended with $RESULT. See [the run]($run_url)."
           else
             body="Plan: $title"
 
