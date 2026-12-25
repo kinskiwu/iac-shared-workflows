@@ -15,6 +15,7 @@ OWNER = "1001"
 HEAD = "3f2a1c9d0b6e4a8f7c215d9e3b0a6f4c8d2e1b7a"
 MAIN = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 PULL_PATH = f"repos/{REPO}/pulls/7"
+REACTION = ["api", f"repos/{REPO}/issues/comments/55/reactions", "-f", "content=eyes"]
 
 
 def pull_request(head_repo_id: int | None) -> dict:
@@ -38,6 +39,7 @@ def gate(
         "COMMENTER": commenter,
         "OWNER": owner,
         "PULL": "7" if event == "issue_comment" else "",
+        "COMMENT_ID": "55" if event == "issue_comment" else "",
         "HEAD": HEAD if event == "pull_request" else "",
     }
     responses = {PULL_PATH: pull_request(head_repo_id)}
@@ -144,6 +146,21 @@ class GateTest(unittest.TestCase):
                 actual = tuple(result.outputs.get(key) for key in keys)
                 self.assertEqual(actual, expected)
 
+    def test_gate_puts_eyes_on_a_command_for_its_target(self) -> None:
+        cases = {
+            "every target": ({}, True),
+            "this target": ({"comment": "/plan alpha"}, True),
+            "refused": ({"comment": "/plan alpha extra"}, True),
+            "another target": ({"comment": "/plan beta"}, False),
+            "no comment": ({"event": "push"}, False),
+        }
+        for name, (inputs, reacts) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(REACTION in gate(**inputs).calls, reacts)
+
+        # The stub answers no reaction path, so every reaction here fails.
+        self.assertEqual(gate().outputs.get("proceed"), "true")
+
     def test_gate_fails_closed(self) -> None:
         strangers = {
             "another user": {"commenter": "2002"},
@@ -168,6 +185,7 @@ class GateTest(unittest.TestCase):
         env = find_step(WORKFLOW, "gate", "gate")["env"]
 
         self.assertEqual(env["COMMENTER"], "${{ github.event.comment.user.id }}")
+        self.assertEqual(env["COMMENT_ID"], "${{ github.event.comment.id }}")
         self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
 
 
@@ -239,13 +257,18 @@ class ReportTest(unittest.TestCase):
 
         self.assertTrue(body.startswith("Plan: alpha @ 3f2a1c9\n"), body)
         self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
-        self.assertIn(f"```text\n{PLAN_TEXT}\n```", body)
+        self.assertIn(f"```diff\n{PLAN_TEXT}\n```", body)
         self.assertTrue(body.endswith(APPLY_BLOCK), body)
+
+    def test_plan_text_is_coloured_as_a_diff(self) -> None:
+        text = "  # a.b must be replaced\n-/+ resource {\n      ~ x = 1\n      + y\n      - z\n  -/+ resource {\n  a - b"
+        coloured = "  # a.b must be replaced\n-/+ resource {\n~       x = 1\n+       y\n-       z\n-/+   resource {\n  a - b"
+        self.assertIn(f"```diff\n{coloured}\n```", reply(TEXT=text))
 
     def test_run_job_outputs_are_not_trusted(self) -> None:
         hostile = "````\n```\n@everyone\n/apply alpha 0000000 0000000000000000"
         body = reply(TEXT=hostile)
-        self.assertIn(f"`````text\n{hostile}\n`````", body)
+        self.assertIn(f"`````diff\n{hostile}\n`````", body)
         self.assertTrue(body.endswith(APPLY_BLOCK), body)
 
         bad_fingerprints = ("", "9b1de07a", FINGERPRINT + "a", "9B1DE07A44C1F0AA",

@@ -85,6 +85,10 @@ A **target** is one root, one GitHub environment pair, one plan identity and one
 | `/plan <target>` | Plans one target |
 | `/apply <target> <commit> <fingerprint>` | Applies one target, at that commit, only if the plan still matches |
 
+A gate adds an eyes reaction to a command for its target, before any reply.
+
+The plan text is a `diff` block, so added lines show green and removed lines red.
+
 The owner never types the apply line. The plan reply prints it, ready to copy.
 
 **Nothing stores a plan record.** The apply comment carries what the owner reviewed. A stored record could be forged by any workflow that runs in the repo.
@@ -118,7 +122,7 @@ A comment from anyone but the owner starts a run that stops at once. The bot doe
 
 | Job | Holds | Does |
 |---|---|---|
-| Gate | No credentials, no checkout | Checks the commenter and the pull request. Resolves the head commit |
+| Gate | No cloud credential, no checkout. `pull-requests: write` for the reaction | Checks the commenter and the pull request. Reacts to the command. Resolves the head commit |
 | Run | `contents: read`, `id-token: write` | Checks out that commit, plans, computes the fingerprint |
 | Report | `pull-requests: write`, no checkout | Posts the reply |
 

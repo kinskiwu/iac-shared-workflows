@@ -12,7 +12,7 @@ Comment on a pull request:
 /plan alpha
 ```
 
-The workflow replies with the plan. This reply is for the [`alpha` fixture](tests/fixture/alpha/main.tf), with an example commit:
+The comment gets an eyes reaction, then the workflow replies with the plan. This reply is for the [`alpha` fixture](tests/fixture/alpha/main.tf), with an example commit:
 
 ```text
 Plan: alpha @ 3f2a1c9
@@ -143,7 +143,7 @@ Add a [branch ruleset](https://docs.github.com/en/repositories/configuring-branc
 
 5. **Merge the caller into the default branch.** Comment runs [use only that copy](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment).
 
-6. **Open a pull request and comment `/plan`.** Expected result: one reply for each target.
+6. **Open a pull request and comment `/plan`.** Expected result: an eyes reaction on your comment, then one reply for each target.
 
 This repo's own caller is [`iac.yml`](.github/workflows/iac.yml).
 
@@ -159,6 +159,9 @@ This repo's own caller is [`iac.yml`](.github/workflows/iac.yml).
 
 - Start the comment with the command, in lowercase. Only the first line is read.
 - Write a new comment. An edited comment starts no run.
+- In the plan text, added lines show green and removed lines red. The run log has the plan unchanged.
+- An eyes reaction on your comment means a job recognised it. The reply follows the run.
+- No reaction after a minute? Check the run in the **Actions** tab, then see [No reply](#no-reply).
 
 ### One change, start to end
 
