@@ -1,0 +1,10 @@
+work_types = ["iac"]
+protected_paths = ["tests/", ".github/actionlint.yaml"]
+
+[checks]
+fast = ["lint"]
+full = ["lint", "tests"]
+
+[commands]
+lint = "actionlint && zizmor --offline --persona auditor .github && tofu fmt -check -recursive"
+tests = "python3 -B -m unittest discover -s tests"
