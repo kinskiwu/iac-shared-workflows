@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.1 is built. v0.2 and later are approved and not built |
+| **Status** | v0.1 is released. Terraform support is built for v0.2. The rest of v0.2 and later is approved and not built |
 | **Author and approver** | Kinski Wu |
 | **Approved** | 2026-12-24 |
 | **Code** | [`plan.yml`](../.github/workflows/plan.yml), [`apply.yml`](../.github/workflows/apply.yml), [`iac.yml`](../.github/workflows/iac.yml), [`selftest.yml`](../.github/workflows/selftest.yml) |
@@ -10,7 +10,7 @@
 
 ## Summary
 
-**Two reusable GitHub Actions workflows run OpenTofu plan and apply from pull request comments, with no server.** They serve one repo owner whose coding agents write infrastructure code. The owner reads the plan on the pull request, then comments one line to apply it. No agent is given a credential.
+**Two reusable GitHub Actions workflows run OpenTofu or Terraform plan and apply from pull request comments, with no server.** They serve one repo owner whose coding agents write infrastructure code. The owner reads the plan on the pull request, then comments one line to apply it. No agent is given a credential.
 
 The hard part is that a plan runs the pull request's own code. OpenTofu loads the branch's providers and [reads its data sources while planning](https://opentofu.org/docs/language/data-sources/). That code may come from an agent, and nobody has merged it yet.
 
@@ -29,10 +29,10 @@ Each risk therefore has its own control:
 
 | State | What it covers |
 |---|---|
-| Built, and run live | `/plan` and `/apply` on this repo's test fixtures, which use built-in resources and local state |
-| Built, not run live | The drift check, the fork refusal, a stranger's comment, and queued applies |
+| Built, and run live | `/plan` and `/apply` with OpenTofu, on this repo's test fixtures, which use built-in resources and local state |
+| Built, not run live | Terraform, the drift check, the fork refusal, a stranger's comment, and queued applies |
 | Never tried | A provider from a registry, and a remote state backend with a lock |
-| Planned | Google Cloud sign-in and Terraform in v0.2, and Terragrunt in v0.3 |
+| Planned | Google Cloud sign-in in v0.2, and Terragrunt in v0.3 |
 
 [Verification](#verification) lists the evidence.
 
@@ -42,7 +42,7 @@ Each risk therefore has its own control:
 - Only the owner's comment or a drift schedule can get a cloud credential, from v0.2. Re-runs are a [known gap](#risks).
 - One caller file onboards a repo.
 - No cloud key is stored anywhere.
-- v0.1 runs OpenTofu only. Terraform follows in v0.2, and Terragrunt Stacks in v0.3.
+- A caller picks OpenTofu or Terraform for each target. Terragrunt Stacks follow in v0.3.
 - Nothing costs money beyond GitHub Pro. Private repos still draw on [the account's included Actions usage](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
 These are out of scope:
@@ -106,7 +106,7 @@ The fingerprint catches a live system, a state or an input that changed after th
 
 The comparison also has costs:
 
-- **It covers resource changes only.** A change that only imports, moves or edits outputs keeps the same fingerprint.
+- **It covers resource changes and Terraform actions only.** A change that only imports, moves or edits outputs keeps the same fingerprint.
 - **It cannot show unknown values.** A value marked "known after apply" is compared as unknown.
 - **It needs a repeatable plan.** A resource that uses `plantimestamp()` gets a new fingerprint on every run, so it can never be applied.
 - **Every apply takes three plans:** one to review, one to compare and one to confirm.
@@ -152,6 +152,8 @@ The workflow files declare the inputs and outputs. The README lists [the comment
 
 The gate reads the first line of the comment and compares numeric GitHub IDs, never logins. It ignores a comment by anyone but the repo owner, and a comment for another target. An ignored comment gets no reaction and no reply.
 
+Before any of that, the gate fails unless the caller's `tool` input is `tofu` or `terraform`.
+
 A recognised command gets an eyes reaction, which is why the gate holds `pull-requests: write`. Then these rules run in order, and the first failure is the reply:
 
 | Rule | Commands | Check |
@@ -171,6 +173,8 @@ A refusal leaves the run green. Comment runs report on the default branch, so a 
 
 ### Plan
 
+The steps below name `tofu`. With `tool: terraform`, the same steps run `terraform`.
+
 1. Check out the commit without keeping the Git credential.
 2. Install the pinned tools from the repo's `mise.toml`, with no cache.
 3. Run `tofu init` with a read-only lock file.
@@ -179,12 +183,13 @@ A refusal leaves the run green. Comment runs report on the default branch, so a 
 
 ### Fingerprint
 
-The fingerprint is the first 16 hex characters of a SHA-256. It covers the resource changes, sorted by address:
+The fingerprint is the first 16 hex characters of a SHA-256. It covers the resource changes and the Terraform actions, sorted by address:
 
 ```bash
 tofu show -json tfplan |
-  jq -cS '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
-           | {address, change}] | sort_by(.address)' | sha256sum
+  jq -cS '[(.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+            | {address, change}),
+           (.action_invocations[]? | {address, invocation: .})] | sort_by(.address)' | sha256sum
 ```
 
 ### Apply
@@ -192,7 +197,7 @@ tofu show -json tfplan |
 1. Check out the commit, install tools and run `tofu init`, as for a plan.
 2. Run `tofu plan` with the state lock, and save the plan inside the job.
 3. Compare its fingerprint with the one in the comment. On a mismatch, apply nothing and reply with the new plan.
-4. Apply that saved plan. OpenTofu refuses it if the state changed since step 2.
+4. Apply that saved plan. The tool refuses it if the state changed since step 2.
 5. Plan again. The job fails unless nothing is left to change.
 
 ### Report
@@ -219,6 +224,7 @@ On a `schedule` event, `plan.yml` fails when the root has changes. No caller use
 
 | Failure | Result |
 |---|---|
+| The caller's `tool` input is not allowed | The gate job fails, and no pull request code runs. There is no reply, only a failed run |
 | The gate cannot read the pull request | Nothing runs. There is no reply, only a failed run |
 | The eyes reaction fails | A warning in the log. The command still runs |
 | `tofu plan` fails | A failed reply with a link to the run. After `/apply`, it also warns of partial changes, because it cannot tell which step failed |
@@ -288,6 +294,7 @@ The cost is that the setup steps repeat in both workflows. The self-test runs bo
 - On a pull request the owner opened, the apply comment counts as the approval.
 - Agents never approve their own pull requests and never hold a credential or admin power.
 - A `tool` input picks OpenTofu or Terraform from v0.2, with OpenTofu as the default.
+- The fingerprint covers Terraform actions, so an action that changed after the review is not applied.
 - Terragrunt is used in one consumer only, `iac-okta`.
 - The gate does not refuse comments posted through a GitHub App or token. This is a known limit.
 
@@ -332,9 +339,9 @@ The self-test calls the workflows on `push` and `pull_request`, where the gate c
 - **Consumers** pin each workflow by full commit SHA, with the version in a comment.
 - **Rollback:** a consumer pins the previous commit SHA again.
 
-## Planned: Terraform support (v0.2)
+## Terraform support (v0.2)
 
-**Nothing in this section is built or tested.** Both workflows gain one optional input, `tool`. It takes `tofu`, the default, or `terraform`. v0.3 adds `terragrunt` to the same input.
+Both workflows take one optional input, `tool`: `tofu`, the default, or `terraform`. The consumer pins that tool in its own `mise.toml`. v0.3 adds `terragrunt` to the same input.
 
 Terraform documents the pieces the workflows depend on:
 
@@ -342,7 +349,13 @@ Terraform documents the pieces the workflows depend on:
 - [`-lockfile=readonly`](https://developer.hashicorp.com/terraform/cli/commands/init)
 - [`resource_changes` in the plan's JSON](https://developer.hashicorp.com/terraform/internals/json-format), which the fingerprint reads
 
-Matching documentation does not prove matching behaviour. The self-test should therefore run both tools.
+Matching documentation does not prove matching behaviour, so the self-test runs both tools.
+
+Terraform 1.17.3 and OpenTofu 1.13.13 differ in three ways that matter here:
+
+- **Actions exist in Terraform only.** An [`action` block](https://developer.hashicorp.com/terraform/language/block/action) runs a provider's operation, such as a command, around a resource change. The plan's JSON lists it outside `resource_changes`, so the fingerprint reads `action_invocations` too. The counts in a reply leave actions out, but the plan text shows them.
+- **Lock files do not carry over.** A short provider name means [`registry.terraform.io`](https://developer.hashicorp.com/terraform/language/files/dependency-lock) in Terraform and [`registry.opentofu.org`](https://opentofu.org/docs/language/providers/requirements/) in OpenTofu. With a lock file from the other tool, the read-only `init` fails.
+- **Fingerprints do not carry over.** The two tools can record the same change differently. If a target switches tools after a review, apply stops and nothing is applied.
 
 ## Planned: Google Cloud access (v0.2)
 
