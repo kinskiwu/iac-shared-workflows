@@ -2,120 +2,157 @@
 
 | | |
 |---|---|
-| **Status** | Built, in v0.1.0. v0.2 and later are approved and not built |
+| **Status** | v0.1 is built. v0.2 and later are approved and not built |
 | **Author and approver** | Kinski Wu |
 | **Approved** | 2026-12-24 |
-| **Built** | 2026-12-24 |
 | **Code** | [`plan.yml`](../.github/workflows/plan.yml), [`apply.yml`](../.github/workflows/apply.yml), [`iac.yml`](../.github/workflows/iac.yml), [`selftest.yml`](../.github/workflows/selftest.yml) |
-| **Related** | [README](../README.md) for use, [threat model](threat-model.md) for security |
-
-This document records what the feature does, how it works and why it was built this way.
+| **Related** | [README](../README.md) for use, [threat model](threat-model.md) for every threat and control |
 
 ## Summary
 
-**Two reusable GitHub Actions workflows run OpenTofu plan and apply from pull request comments, with no server.**
+**Two reusable GitHub Actions workflows run OpenTofu plan and apply from pull request comments, with no server.** They serve one repo owner whose coding agents write infrastructure code. The owner reads the plan on the pull request, then comments one line to apply it. No agent is given a credential.
 
-- `/plan` replies with a plan for each target. A plan with changes ends in an apply line, which names the commit and a fingerprint.
-- `/apply` runs only for the repo owner, at that commit, if a new plan has the same fingerprint.
-- v0.1 needs no cloud account. v0.2 adds Google Cloud credentials that agents are never given.
+The hard part is that a plan runs the pull request's own code. OpenTofu loads the branch's providers and [reads its data sources while planning](https://opentofu.org/docs/language/data-sources/). That code may come from an agent, and nobody has merged it yet.
 
-## Problem
+Each risk therefore has its own control:
 
-AI agents write infrastructure code in several repos, and one person reviews and applies it. That needs four things:
+| Risk | Control | State |
+|---|---|---|
+| Hostile code is applied | The owner reads the diff and approves that exact commit. The gate checks the approval | Built. Skipped on the owner's own pull requests |
+| The planned changes differ after the review | Apply plans again and compares a fingerprint of the changes | Built |
+| Pull request code writes to the repo or its pull requests | It runs in a job with a read-only GitHub token | Built |
+| The wrong run gets a cloud identity | Google checks the workflow file, the branch, the event and the actor | Planned, v0.2 |
 
-- A plan the reviewer can read on the pull request.
-- Proof that what is applied is what was reviewed.
-- No cloud or vendor credential within an agent's reach.
-- Nothing to host, patch or pay for.
+**The fingerprint does not detect hostile code.** Only the owner's reading of the diff covers that, and no software can check that it happened. During `/plan`, the code runs before any approval.
 
-Existing tools miss at least one of these. See [Alternatives](#alternatives).
+### What exists today
 
-## Goals
+| State | What it covers |
+|---|---|
+| Built, and run live | `/plan` and `/apply` on this repo's test fixtures, which use built-in resources and local state |
+| Built, not run live | The drift check, the fork refusal, a stranger's comment, and queued applies |
+| Never tried | A provider from a registry, and a remote state backend with a lock |
+| Planned | Google Cloud sign-in in v0.2, and Terragrunt in v0.3 |
+
+[Verification](#verification) lists the evidence.
+
+## Goals and limits of scope
 
 - Plan and apply run from pull request comments, in the Atlantis style.
-- Only the owner's comment or a drift schedule can get a cloud credential.
+- Only the owner's comment or a drift schedule can get a cloud credential, from v0.2. Re-runs are a [known gap](#risks).
 - One caller file onboards a repo.
 - No cloud key is stored anywhere.
-- Plain OpenTofu and Terragrunt Stacks are both served, Terragrunt from v0.3.
-- Cost is $0 beyond GitHub Pro.
+- Plain OpenTofu works first. Terragrunt Stacks follow in v0.3.
+- Nothing costs money beyond GitHub Pro. Private repos still draw on [the account's included Actions usage](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
-## Non-goals
+These are out of scope:
 
 - A group, a team or a GitHub organization that decides who may apply.
-- A backend service or a web UI.
-- Pull request checks. The [`agent-safeguards`](https://github.com/kinskiwu/agent-safeguards) kit runs them.
-- Locks across pull requests, and automatic merge after apply.
-- Apply after merge, label triggers and manual-dispatch triggers.
+- A backend service, a web UI, or locks across pull requests.
+- Automatic merge, apply after merge, label triggers and manual-dispatch triggers.
 - Stored plan files, plan artifacts and GitHub secrets.
+- Pull request checks. The [`agent-safeguards`](https://github.com/kinskiwu/agent-safeguards) kit runs them.
 
-## Architecture
+## One change, start to end
 
 ```mermaid
-%%{init: {'theme':'base','flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
-flowchart TD
-    C["Owner comments /plan or /apply on a pull request"]
-    I["iac.yml on the default branch<br/>One matrix job per target"]
-    G["Gate job<br/>No checkout. Checks the comment and the pull request"]
-    R["Run job<br/>Runs pull request code. Read-only token"]
-    P["Report job<br/>No checkout. Checks the run job's output, then replies"]
-    X["No reply"]
-    C --> I --> G
-    G -->|allowed| R
-    G -->|refused| P
-    G -->|ignored| X
-    R --> P
+sequenceDiagram
+    actor O as Owner
+    box Can write to GitHub
+        participant G as Gate job
+        participant P as Report job
+    end
+    box Runs PR code
+        participant R as Run job
+    end
+    Note over O: Reads the diff
+    O->>G: /plan alpha
+    G->>R: commit to plan
+    R->>P: plan text, counts, fingerprint
+    P->>O: plan and apply line
+    Note over O: Reads the plan<br/>Approves the commit
+    O->>G: /apply alpha <commit> <fingerprint>
+    G->>G: check head, conflicts, base, approval
+    G->>R: reviewed commit and fingerprint
+    R->>R: plan again, compare fingerprints
+    alt Same fingerprint
+        R->>R: apply that plan, then plan again
+        R->>P: applied
+    else Different fingerprint
+        R->>P: nothing applied, new plan
+    end
+    P->>O: result
+    Note over O: Merges
 ```
 
-| Part | Purpose |
-|---|---|
-| `plan.yml`, `apply.yml` | The reusable workflows. All logic is inline Bash |
-| `iac.yml` | This repo's caller. It serves the two fixture targets |
-| `selftest.yml` | Runs both workflows on `main` and on each pull request from this repo, with no cloud |
-| `tests/` | Offline tests of the gate, run and report scripts, and the fixture roots |
+A **target** is one root folder and its two GitHub environments, `<target>-plan` and `<target>`. The caller, such as [`iac.yml`](../.github/workflows/iac.yml), runs one matrix job per target.
 
-A comment run [always uses the workflow file on the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment). So a pull request cannot change its own caller or the pinned version.
+A comment run [always uses the workflow file on the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment). A pull request cannot change its own caller or the pinned version.
 
-### Why three jobs
+## The three main decisions
 
-**The job that runs pull request code cannot write to GitHub.** It can request an OIDC token, which nothing trusts until v0.2. The jobs that write never check out code.
+### 1. Plan again instead of storing the plan
 
-| Job | Token | Checks out code |
+**Apply never trusts a stored plan.** It plans again at the reviewed commit and compares the two fingerprints. If they match, it applies the plan it just made.
+
+There were two reasons to store nothing:
+
+- A saved plan [may hold secrets in cleartext](https://opentofu.org/docs/cli/commands/plan/), so it never leaves the job.
+- Any workflow in the repo could forge a stored record of the plan. The owner's comment carries the commit and the fingerprint instead.
+
+The fingerprint catches a live system, a state or an input that changed after the review. Another pull request's apply can be the cause. If it altered what this one would do, nothing is applied.
+
+**This is not proof against hostile code.** Pull request code runs in both jobs and can forge the plan text and the fingerprint. In the apply job, it runs before the comparison.
+
+The comparison also has costs:
+
+- **It covers resource changes only.** A change that only imports, moves or edits outputs keeps the same fingerprint.
+- **It cannot show unknown values.** A value marked "known after apply" is compared as unknown.
+- **It needs a repeatable plan.** A resource that uses `plantimestamp()` gets a new fingerprint on every run, so it can never be applied.
+- **Every apply takes three plans:** one to review, one to compare and one to confirm.
+
+### 2. Split each command into three jobs
+
+**The job that runs pull request code cannot write to the repo or its pull requests.** The two jobs that can write never check out code.
+
+| Job | GitHub token | Checks out code |
 |---|---|---|
 | Gate | `contents: read`, `pull-requests: write` | No |
 | Run | `contents: read`, `id-token: write` | Yes, at the commit the gate allowed |
 | Report | `pull-requests: write` | No |
 
-## Interface
+With one job, pull request code could take the write token and post its own replies. With three, it can only hand text to the report job, which treats that text as untrusted. By default, a comment run also [cannot write to the default branch's cache](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers).
 
-A **target** is one root folder and its two GitHub environments, `<target>-plan` and `<target>`.
+**The split does not protect the run job's own identity.** `id-token: write` lets pull request code request a GitHub OIDC token. The workflows sign in nowhere in v0.1, but a cloud that already trusts the repo's tokens may accept it.
 
-| Comment | Effect |
-|---|---|
-| `/plan` | Plans every target in the caller |
-| `/plan <target>` | Plans one target |
-| `/apply <target> <commit> <fingerprint>` | Applies one target, at that commit, if the changes still match |
+From v0.2, the run job also holds a cloud credential. Approval guards the apply identity. Only the owner's `/plan` comment guards the plan identity, so the owner must read the diff first.
 
-| Input | Workflow | Meaning |
+### 3. Apply before merge, on the owner's comment
+
+**The owner applies from the pull request, then merges.** The plan, the approval, the apply and the result stay on one page. A failed apply can be fixed on the same branch.
+
+| Option | Verdict | Reason |
 |---|---|---|
-| `target` | Both | The name used in comments and environments |
-| `root` | Both | The folder to run in |
-| `fingerprint` | `apply.yml` | The reviewed plan, for `push` and `pull_request` only. A comment names its own |
+| Before merge, from a comment | **Chosen** | The code is applied before it reaches `main` |
+| After merge, by manual dispatch with a pasted fingerprint | Rejected | `main` can hold code that never applied. The owner leaves the pull request to apply |
+| Automatically on merge | Rejected | Whoever merges triggers the apply, and nothing ties it to a reviewed plan |
 
-| Output | Workflow | Values |
-|---|---|---|
-| `outcome` | `plan.yml` | `changes`, `clean`, `refused`, `skipped`, or empty if `tofu plan` fails |
-| `outcome` | `apply.yml` | `applied`, `stale`, `refused`, `skipped`, or empty on failure |
-| `fingerprint` | `plan.yml` | 16 hex characters |
+This order leaves two gaps:
 
-The README lists [every reply and its fix](../README.md#operate).
+- An applied pull request must be merged at once, or `main` falls behind the live system.
+- Nothing forces the order. A pull request can still be merged without an apply.
 
-## Detailed design
+**One person is the only approver and the only applier.** That fits a personal account and needs no service to run. It gives no separation of duties, so it does not suit a team.
+
+## How it works
+
+The workflow files declare the inputs and outputs. The README lists [the comments](../README.md#comments) and [what to do about each reply](../README.md#if-you-get-stuck).
 
 ### Gate
 
-The gate compares numeric GitHub IDs, never logins. It reads only the first line of the comment.
+The gate reads the first line of the comment and compares numeric GitHub IDs, never logins. It ignores a comment by anyone but the repo owner, and a comment for another target. An ignored comment gets no reaction and no reply.
 
-It ignores a comment by anyone but the repo owner, and a comment for another target. An ignored comment gets no reaction and no reply. Otherwise it adds an eyes reaction, then checks these rules in order:
+A recognised command gets an eyes reaction, which is why the gate holds `pull-requests: write`. Then these rules run in order, and the first failure is the reply:
 
 | Rule | Commands | Check |
 |---|---|---|
@@ -126,9 +163,9 @@ It ignores a comment by anyone but the repo owner, and a comment for another tar
 | `undiverged` | `/apply` | The base is the default branch, and the branch is not behind it |
 | `approved` | `/apply` | The owner's latest review approves that commit |
 
-- **`mergeable`:** GitHub computes this value in the background. The gate asks up to 5 times, 3 seconds apart.
-- **`head`:** the gate checks it again after that wait, because a push may land meanwhile.
-- **`approved`:** a later plain comment does not withdraw an approval. The rule is skipped on a pull request the owner opened, because GitHub does not let authors [approve their own](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews).
+- **`head`** comes before the slower checks, so an old apply line gets the right refusal at once. It runs again after `mergeable`, because a push may land meanwhile.
+- **`mergeable`** is computed by GitHub in the background. The gate asks up to 5 times, 3 seconds apart.
+- **`approved`** ignores later plain comments. It is skipped on a pull request the owner opened, because GitHub does not let authors [approve their own](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews).
 
 A refusal leaves the run green. Comment runs report on the default branch, so a red run would mark it as broken.
 
@@ -140,8 +177,6 @@ A refusal leaves the run green. Comment runs report on the default branch, so a 
 4. Run `tofu plan` without the state lock, and save the plan inside the job.
 5. Compute the fingerprint, the counts and the plan text.
 
-**The plan file never leaves the job.** A saved plan [may hold secrets in cleartext](https://opentofu.org/docs/cli/commands/plan/).
-
 ### Fingerprint
 
 The fingerprint is the first 16 hex characters of a SHA-256. It covers the resource changes, sorted by address:
@@ -152,31 +187,25 @@ tofu show -json tfplan |
            | {address, change}] | sort_by(.address)' | sha256sum
 ```
 
-**No plan record is stored.** The owner's comment carries the commit and the fingerprint. Any workflow in the repo could forge a stored record.
-
 ### Apply
 
 1. Check out the commit, install tools and run `tofu init`, as for a plan.
-2. Run `tofu plan` while holding the state lock.
+2. Run `tofu plan` with the state lock, and save the plan inside the job.
 3. Compare its fingerprint with the one in the comment. On a mismatch, apply nothing and reply with the new plan.
-4. Apply that saved plan file.
+4. Apply that saved plan. OpenTofu refuses it if the state changed since step 2.
 5. Plan again. The job fails unless nothing is left to change.
 
 ### Report
 
-The report job treats every value from the run job as untrusted, because pull request code runs there.
+The report job accepts only digits as counts, and only 16 hex characters as a fingerprint. It fences the plan text with more backticks than the text holds. The commit and the pull request number come from the gate, never from the run job.
 
-- It accepts only digits as counts, and only 16 hex characters as a fingerprint.
-- It fences the plan text with more backticks than the text holds.
-- It takes the commit and the pull request number from the gate, never from the run job.
-
-Plan text is cut at 60,000 bytes, because a comment holds 65,536 characters. It is a `diff` block, so added lines show green and removed lines red.
+Plan text is cut at 60,000 bytes, because a comment holds 65,536 characters.
 
 ### Concurrency and time limits
 
 | Job | Concurrency group | Behaviour | Limit |
 |---|---|---|---|
-| Plan run | Target, pull request and ref | A newer plan cancels the running one | 30 minutes |
+| Plan run | Target, pull request and the run's branch | A newer plan cancels the running one | 30 minutes |
 | Apply run | Target | Applies [wait in a queue](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency), and none is cancelled | 60 minutes |
 | Gate, report | None | | 5 minutes |
 
@@ -186,27 +215,32 @@ The groups sit on the run job, not on the workflow. A stranger's comment therefo
 
 On a `schedule` event, `plan.yml` fails when the root has changes. No caller uses this in v0.1, because local state is lost when a job ends.
 
-## Failure handling
+### Failures
 
 | Failure | Result |
 |---|---|
 | The gate cannot read the pull request | Nothing runs. There is no reply, only a failed run |
 | The eyes reaction fails | A warning in the log. The command still runs |
-| `tofu plan` fails | A failed reply with a link to the run. After `/apply`, it also warns of partial changes |
-| The changes differ from the reviewed plan | Nothing is applied. The reply holds the new plan and apply line |
-| `tofu apply` fails or is cancelled | The reply warns that changes may be partly applied |
-| The state changed after the plan was saved | OpenTofu refuses the saved plan |
+| `tofu plan` fails | A failed reply with a link to the run. After `/apply`, it also warns of partial changes, because it cannot tell which step failed |
+| `tofu apply` fails or is cancelled | The reply warns that changes may be partly applied. Nothing rolls back |
 | The plan text holds a masked secret | GitHub [drops the output](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idoutputs). The reply says the text was withheld |
 
-## Security
+## Risks
 
-The [threat model](threat-model.md) owns the threats, controls and known limits. These accepted risks shaped the design:
+The [threat model](threat-model.md) holds the full list.
 
-- **One person is the only approver and the only applier.**
-- **Pull request code runs during `/plan`.** The owner reads the diff first.
-- **A commit pushed just before `/plan` can be planned unread.** The reply names the planned commit.
-- **Plan text on a public repo is public.** A public consumer holds demo data only.
-- **A comment by a tool signed in as the owner counts as the owner's.**
+**Accepted by the owner:**
+
+- One person is the only approver and the only applier.
+- Pull request code runs during `/plan`. The owner reads the diff first.
+- A commit pushed just before `/plan` can be planned unread. The reply names the planned commit.
+- Plan text on a public repo is public. A public consumer holds demo data only.
+- A comment by a tool signed in as the owner counts as the owner's. Such a tool could open a pull request and apply it with no approval.
+
+**Known, and not yet decided:**
+
+- **A re-run can plan a commit the owner never saw.** A re-run [keeps the original actor](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), and the `/plan` gate reads the current head. Anyone with write access could push, then re-run an old `/plan`. This must be settled before v0.2 adds a credential.
+- **A fingerprint can confirm a guessed secret.** It hashes the plan's JSON, which holds [sensitive values in plain text](https://opentofu.org/docs/cli/commands/show/). Someone who knows the rest of the change could test guesses for a weak secret offline.
 
 ## Alternatives
 
@@ -214,22 +248,14 @@ The [threat model](threat-model.md) owns the threats, controls and known limits.
 
 | Option | Verdict | Reason |
 |---|---|---|
-| Own reusable workflows | **Chosen** | Nothing to run. Works with no cloud account. Can serve Terragrunt Stacks |
+| Own reusable workflows | **Chosen** | Nothing to host. Works with no cloud account. Terragrunt Stacks support is planned, not proven |
 | OpenTaco without its backend | Rejected | Needs a lock bucket and a plan bucket. Its docs list no concurrency and failing clashes ([backendless mode](https://docs.opentaco.dev/ce/howto/backendless-mode)). Terragrunt Stacks support is an open request ([digger#1924](https://github.com/diggerhq/digger/issues/1924)) |
 | OpenTaco with its backend | Rejected | Needs several services, PostgreSQL, a GitHub App key and a WorkOS account ([self-hosting](https://docs.opentaco.dev/self-hosting/docker-compose.md)) |
 | Atlantis | Rejected | A server that holds provider credentials ([deployment](https://www.runatlantis.io/docs/deployment.html)). Its docs call public repos dangerous without hardening ([security](https://www.runatlantis.io/docs/security.html)) |
 | tfaction | Rejected | Applies when the pull request merges ([overview](https://suzuki-shunsuke.github.io/tfaction/docs/overview)) |
 | Stategraph | Rejected | A hosted service, or a container with PostgreSQL ([self-hosting](https://stategraph.com/docs/admin/self-hosting)) |
 
-### When to apply
-
-| Option | Verdict | Reason |
-|---|---|---|
-| Before merge, from a comment | **Chosen** | `main` holds only code that applied cleanly. The whole review stays on one page |
-| After merge, by manual dispatch with a pasted fingerprint | Rejected | `main` can hold code that never applied. The owner leaves the pull request to apply |
-| Automatically on merge | Rejected | Whoever merges triggers the apply, and nothing ties it to a reviewed plan |
-
-The cost of the choice: an applied pull request must be merged at once, or `main` falls behind.
+The cost of the choice is ownership: every bug and security fix in these workflows is the owner's to make.
 
 ### Who may apply
 
@@ -250,9 +276,9 @@ The cost of the choice: an applied pull request must be merged at once, or `main
 | One workflow with a mode input | Rejected | Google could not tell plan from apply by file path |
 | A shared checks workflow | Rejected | It would repeat what the `agent-safeguards` kit already runs |
 
-The cost of the choice: the setup steps repeat in both workflows. The self-test runs both.
+The cost is that the setup steps repeat in both workflows. The self-test runs both.
 
-## Decisions
+## Decision record
 
 **Decided by the owner:**
 
@@ -270,18 +296,11 @@ The cost of the choice: the setup steps repeat in both workflows. The self-test 
 - The three-job split, and the refusal of fork pull requests.
 - Two GitHub environments per target.
 - Tool versions from the consumer's `mise.toml`.
-- A ruleset bypass for the repo admin. See [Open questions](#open-questions).
-
-**Changed during the build:**
-
-| Change | Reason |
-|---|---|
-| `head` is checked before `mergeable` and `undiverged` | An old apply line got the wrong refusal, or no reply |
-| An eyes reaction on each recognised command | The owner saw nothing until the reply arrived |
-| Shorter replies, coloured circles and a `diff` block | The owner asked for replies that are quicker to read |
-| The gate holds `pull-requests: write` | The reaction needs it. The gate runs no pull request code |
+- A ruleset bypass for the repo admin. It is an [open question](#open-questions) again, because a check in the `agent-safeguards` kit fails on it.
 
 ## Verification
+
+Every live and self-test run uses the [test fixtures](../tests/fixture), which hold only `terraform_data` resources.
 
 | Claim | Evidence | Result |
 |---|---|---|
@@ -289,14 +308,14 @@ The cost of the choice: the setup steps repeat in both workflows. The self-test 
 | A reviewed plan applies and re-plans clean | `selftest.yml`, job `apply` | Passed |
 | A wrong fingerprint applies nothing | `selftest.yml`, job `apply-stale` | Passed |
 | OpenTofu refuses a plan saved before a state change | `selftest.yml`, job `saved-plan` | Passed |
-| Each gate rule refuses, and odd API values never pass | `tests/test_plan.py`, `tests/test_apply.py` | Passed |
+| Each gate rule refuses, and odd API values never pass | `tests/test_plan.py`, `tests/test_apply.py`, offline | Passed |
 | `/plan` replies for each target | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed |
-| `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed |
-| A command gets an eyes reaction | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/17 | Passed |
-| A stranger's comment on the public repo is ignored | A comment from a second account | Not tested. Needs the public repo |
+| `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed, before the replies were reworded and the reaction was added |
+| A command gets an eyes reaction | Live for `/plan`, on https://github.com/kinskiwu/iac-shared-workflows/pull/17 | Passed |
+| A stranger's comment on the public repo is ignored | A comment from a second account | Not tested. The repo must be public first |
 | The repo admin can bypass the approval rule, and an agent App cannot | A ruleset on `main` | Not tested. No ruleset exists |
 
-Before each tag, the owner runs `/plan` and `/apply` on a pull request here.
+The self-test calls the workflows on `push` and `pull_request`, where the gate checks no commenter and no approval. Before each tag, the owner therefore runs `/plan` and `/apply` on a pull request here. Nothing enforces that step.
 
 ## Releases
 
@@ -314,7 +333,9 @@ Before each tag, the owner runs `/plan` and `/apply` on a pull request here.
 
 ## Planned: Google Cloud access (v0.2)
 
-**Nothing in this section is built.** It is the approved design for v0.2.
+**Nothing in this section is built or tested.** It is the approved design for v0.2.
+
+In v0.1, the workflow alone decides who may apply. In v0.2, Google also checks each sign-in, so a changed or misused workflow in another place gets no identity. Google cannot see the approval, the commit or the fingerprint. The gate still checks those.
 
 ### Identities
 
@@ -325,9 +346,11 @@ Before each tag, the owner runs `/plan` and `/apply` on a pull request here.
 | Plan service account, one per target | Read state and its plan secret | Through pool `github-plan` |
 | Apply service account, one per target | Write state, read its apply secret, manage the target's resources | Through pool `github-apply` |
 
+**Agent-written code still runs beside these credentials.** During `/plan` it could read the state and the plan secret, and send them elsewhere. The plan identity cannot write, but what it can read is exposed to any code the owner plans.
+
 ### Trust conditions
 
-**Google decides which run gets which identity, from claims a pull request cannot change.** `modules/gcp-trust` creates the pools, providers, service accounts and bindings.
+`modules/gcp-trust` creates the pools, providers, service accounts and bindings.
 
 Pool `github-plan` accepts a token only when all of this holds:
 
@@ -349,17 +372,20 @@ assertion.event_name == 'issue_comment' &&
 assertion.actor_id == '<owner id>'
 ```
 
-Each provider maps one custom attribute. Each service account is bound to one value of it, such as `<repo id>:staging`:
+**As written, neither condition tells a re-run from a first run.** GitHub's token has a [`run_attempt` claim](https://docs.github.com/en/actions/reference/security/oidc) that could. See [Open questions](#open-questions).
+
+Each provider maps one custom attribute, beside the `google.subject` mapping that [Google requires](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines):
 
 ```
 attribute.target = assertion.repository_id + ':' + assertion.environment
 ```
 
+Each service account is bound to one value of it. For target `staging`, the plan account gets `<repo id>:staging-plan` and the apply account gets `<repo id>:staging`.
+
 - **Two pools:** a principal identifier [names a pool and no provider](https://docs.cloud.google.com/iam/docs/principal-identifiers). One pool for both would let a plan token match an apply binding.
 - **Numeric IDs:** Google advises the `*_id` claims, which [cannot be reused](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines).
 - **Owner ID:** it is an input to the module. The consumer supplies it.
-
-Google cannot see the approval, the commit or the fingerprint. The workflow checks those.
+- **Workflow version:** the conditions check the file path and drop the ref. The caller's SHA pin on `main` decides which version runs.
 
 ### Vendor secrets
 
@@ -391,13 +417,13 @@ A consumer's caller also gains a weekly `schedule`, so drift checks start with v
 | Question | Settle by |
 |---|---|
 | Should the repo admin bypass the approval rule? The `agent-safeguards` repo check fails on any bypass | The ruleset on `main` |
+| Should Google refuse a re-run, and should `/plan` refuse a commit newer than the comment? | v0.2 |
 | Does a comment run's token name the commenter as `actor_id`? | v0.2 |
 | What is the exact `job_workflow_ref` for a call pinned by SHA to a public workflow? | v0.2 |
 | Do the `attribute.target` mapping and its binding work as written? | v0.2 |
 | Do both pool conditions accept the right token and refuse the wrong ones? | v0.2 |
-| A re-run keeps the original actor. Should Google accept one? | v0.2 |
 | Does Renovate bump a workflow pinned by SHA? | v0.2 |
 | Can Terragrunt Stacks units plan and apply with saved plans? | v0.3 |
 | Which Terragrunt and OpenTofu versions work together? | v0.3 |
 
-**TL;DR:** two reusable workflows plan and apply from the owner's pull request comments. The apply comment names the commit and the fingerprint of the reviewed changes. It needs the owner's approval, except on a pull request the owner opened. v0.1 is built and needs no cloud account. v0.2 adds Google credentials for the owner's comments and scheduled drift checks.
+**TL;DR:** the owner plans and applies from pull request comments. Reading the diff guards against bad code, and the fingerprint guards against change since the review. v0.1 is built and proven on test fixtures only; Google credentials arrive in v0.2.
