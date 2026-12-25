@@ -19,6 +19,7 @@ PULL_PATH = f"repos/{REPO}/pulls/7"
 COMPARE_PATH = f"repos/{REPO}/compare/main...{HEAD}"
 REVIEWS_PATH = f"{PULL_PATH}/reviews?per_page=100"
 OUTPUTS = ("proceed", "commit", "fingerprint", "refusal", "pull")
+REACTION = ["api", f"repos/{REPO}/issues/comments/55/reactions", "-f", "content=eyes"]
 
 
 def pull_request(**changed: object) -> dict:
@@ -46,6 +47,7 @@ def gate(api: dict[str, object] | None = None, **changed: str) -> StepResult:
         "COMMENTER": str(OWNER),
         "OWNER": str(OWNER),
         "PULL": "7",
+        "COMMENT_ID": "55",
         "HEAD": "",
         "FINGERPRINT": "",
         "DEFAULT_BRANCH": "main",
@@ -217,6 +219,20 @@ class GateTest(unittest.TestCase):
                 actual = tuple(result.outputs.get(key) for key in OUTPUTS)
                 self.assertEqual(actual, expected)
 
+    def test_gate_puts_eyes_on_an_apply_for_its_target(self) -> None:
+        cases = {
+            "this target": ({}, True),
+            "incomplete line": ({"COMMENT": "/apply alpha"}, True),
+            "another target": ({"COMMENT": "/apply beta"}, False),
+            "no comment": (event("push", FINGERPRINT=FINGERPRINT), False),
+        }
+        for name, (inputs, reacts) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(REACTION in gate(**inputs).calls, reacts)
+
+        # The stub answers no reaction path, so every reaction here fails.
+        self.assertEqual(gate().outputs.get("proceed"), "true")
+
     def test_gate_fails_closed(self) -> None:
         strangers = {
             "another user": {"COMMENTER": str(STRANGER)},
@@ -259,7 +275,7 @@ class GateTest(unittest.TestCase):
         result = gate(COMMENT=APPLY.replace(HEAD, unknown))
 
         self.assertEqual(result.outputs.get("refusal"), "head")
-        self.assertEqual(result.calls, [["api", PULL_PATH]])
+        self.assertEqual(result.calls, [REACTION, ["api", PULL_PATH]])
 
     def test_gate_refuses_a_head_that_moves_while_it_waits(self) -> None:
         moved = pull_request(head={"sha": OLDER, "repo": {"id": 1}})
@@ -280,6 +296,7 @@ class GateTest(unittest.TestCase):
         env = find_step(WORKFLOW, "gate", "gate")["env"]
 
         self.assertEqual(env["COMMENTER"], "${{ github.event.comment.user.id }}")
+        self.assertEqual(env["COMMENT_ID"], "${{ github.event.comment.id }}")
         self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
         self.assertEqual(
             env["DEFAULT_BRANCH"], "${{ github.event.repository.default_branch }}"
@@ -384,13 +401,18 @@ class ReportTest(unittest.TestCase):
         self.assertIn("changed since it was reviewed", body)
         self.assertIn("Nothing was applied.", body)
         self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
-        self.assertIn(f"```text\n{PLAN_TEXT}\n```", body)
+        self.assertIn(f"```diff\n{PLAN_TEXT}\n```", body)
         self.assertTrue(body.endswith(APPLY_BLOCK), body)
+
+    def test_plan_text_is_coloured_as_a_diff(self) -> None:
+        text = "  # a.b must be replaced\n-/+ resource {\n      ~ x = 1\n      + y\n      - z\n  -/+ resource {\n  a - b"
+        coloured = "  # a.b must be replaced\n-/+ resource {\n~       x = 1\n+       y\n-       z\n-/+   resource {\n  a - b"
+        self.assertIn(f"```diff\n{coloured}\n```", reply(OUTCOME="stale", TEXT=text))
 
     def test_run_job_outputs_are_not_trusted(self) -> None:
         hostile = "````\n```\n@everyone\n/apply alpha 0000000 0000000000000000"
         body = reply(OUTCOME="stale", TEXT=hostile)
-        self.assertIn(f"`````text\n{hostile}\n`````", body)
+        self.assertIn(f"`````diff\n{hostile}\n`````", body)
         self.assertTrue(body.endswith(APPLY_BLOCK), body)
 
         for fingerprint in ("", "9b1de07a", f"{NEW_FINGERPRINT}\n@everyone"):

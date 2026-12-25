@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read # compare the commit with the default branch
-      pull-requests: read # read the pull request and its reviews
+      pull-requests: write # read the pull request and its reviews, react to the comment
     outputs:
       proceed: ${{ steps.gate.outputs.proceed }}
       commit: ${{ steps.gate.outputs.commit }}
@@ -45,6 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
           COMMENT: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
           COMMENTER: ${{ github.event.comment.user.id }}
           OWNER: ${{ github.event.repository.owner.id }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -88,6 +89,8 @@ jobs:
           # read takes the first line only; IFS drops a Windows line ending.
           IFS=$' \t\r' read -ra words <<<"$COMMENT"
           [[ ${words[0]-} == /apply && ${words[1]-} == "$TARGET" ]] || decide false "" ""
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=eyes >/dev/null ||
+            echo "::warning::Could not react to the comment"
 
           require_head() {
             jq -e --arg commit "$commit" '.head.sha == $commit' <<<"$pr" >/dev/null ||
@@ -284,7 +287,10 @@ jobs:
               fence='```'
               while [[ $TEXT == *"$fence"* ]]; do fence+='`'; done
               body+=$'\n\n<details><summary>Plan text</summary>\n\n'
-              body+="${fence}text"$'\n'"$TEXT"$'\n'"$fence"$'\n\n</details>'
+              # GitHub colours a diff line only when its marker comes first.
+              # shortcut: a value line that starts with "- " is coloured too; the run log has the plan as written.
+              coloured=$(sed -E 's#^( +)(-/\+|[-+~]) #\2\1 #' <<<"$TEXT")
+              body+="${fence}diff"$'\n'"$coloured"$'\n'"$fence"$'\n\n</details>'
             fi
 
             if [[ $FINGERPRINT =~ ^[0-9a-f]{16}$ ]]; then
