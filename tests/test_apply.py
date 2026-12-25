@@ -389,7 +389,7 @@ class ReportTest(unittest.TestCase):
     def test_an_apply_gives_its_counts_and_asks_for_the_merge(self) -> None:
         self.assertEqual(
             reply(),
-            "Applied: alpha @ 3f2a1c9\n"
+            "🟢 Applied: alpha @ 3f2a1c9\n"
             "2 added, 1 changed, 0 destroyed. A fresh plan shows no changes.\n"
             "Merge this pull request now.",
         )
@@ -397,7 +397,7 @@ class ReportTest(unittest.TestCase):
     def test_a_stale_plan_gives_the_new_plan_and_apply_line(self) -> None:
         body = reply(OUTCOME="stale")
 
-        self.assertTrue(body.startswith("Apply stopped: alpha @ 3f2a1c9\n"), body)
+        self.assertTrue(body.startswith("⚪ Apply stopped: alpha @ 3f2a1c9\n"), body)
         self.assertIn("Nothing applied: the plan changed since your review.", body)
         self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
         self.assertIn(f"```diff\n{PLAN_TEXT}\n```", body)
@@ -430,11 +430,11 @@ class ReportTest(unittest.TestCase):
 
     def test_a_run_that_did_not_finish_warns_of_changes(self) -> None:
         cases = {
-            "failed": ({"RESULT": "failure", "OUTCOME": ""}, "Apply failed"),
-            "failed after the apply": ({"RESULT": "failure"}, "Apply failed"),
-            "no outcome": ({"OUTCOME": ""}, "Apply failed"),
-            "unknown outcome": ({"OUTCOME": "@everyone"}, "Apply failed"),
-            "cancelled": ({"RESULT": "cancelled", "OUTCOME": ""}, "Apply cancelled"),
+            "failed": ({"RESULT": "failure", "OUTCOME": ""}, "🟡 Apply failed"),
+            "failed after the apply": ({"RESULT": "failure"}, "🟡 Apply failed"),
+            "no outcome": ({"OUTCOME": ""}, "🟡 Apply failed"),
+            "unknown outcome": ({"OUTCOME": "@everyone"}, "🟡 Apply failed"),
+            "cancelled": ({"RESULT": "cancelled", "OUTCOME": ""}, "🟡 Apply cancelled"),
         }
         for name, (changed, title) in cases.items():
             with self.subTest(name):
@@ -456,7 +456,7 @@ class ReportTest(unittest.TestCase):
         for rule, sentence in sentences.items():
             with self.subTest(rule):
                 refused = reply(REFUSAL=rule, RESULT="skipped", OUTCOME="")
-                self.assertEqual(refused, f"Apply refused: alpha @ 3f2a1c9\n{sentence}")
+                self.assertEqual(refused, f"🔴 Apply refused: alpha @ 3f2a1c9\n{sentence}")
 
     def test_report_takes_commit_and_pull_request_from_the_gate(self) -> None:
         env = find_step(WORKFLOW, "report", "report")["env"]

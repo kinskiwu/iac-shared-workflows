@@ -104,12 +104,12 @@ To apply this exact plan, comment:
 ```
 
 ```text
-Apply refused: github @ 3f2a1c9
+🔴 Apply refused: github @ 3f2a1c9
 Not approved. Approve `3f2a1c9`, then comment the apply line again.
 ```
 
 ```text
-Applied: github @ 3f2a1c9
+🟢 Applied: github @ 3f2a1c9
 2 added, 1 changed, 0 destroyed. A fresh plan shows no changes.
 Merge this pull request now.
 ```

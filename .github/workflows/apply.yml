@@ -268,17 +268,17 @@ jobs:
               head) fix="A newer commit landed. Comment \`/plan\` again." ;;
               approved) fix="Not approved. Approve \`${COMMIT:0:7}\`, then comment the apply line again." ;;
             esac
-            body="Apply refused: $title"$'\n'"$fix"
+            body="🔴 Apply refused: $title"$'\n'"$fix"
           elif [[ $RESULT == cancelled ]]; then
-            body="Apply cancelled: $title"$'\n'"$unfinished"
+            body="🟡 Apply cancelled: $title"$'\n'"$unfinished"
           elif [[ $RESULT != success || ($OUTCOME != applied && $OUTCOME != stale) ]]; then
-            body="Apply failed: $title"$'\n'"$unfinished"
+            body="🟡 Apply failed: $title"$'\n'"$unfinished"
           elif [[ $OUTCOME == applied ]]; then
-            body="Applied: $title"$'\n'
+            body="🟢 Applied: $title"$'\n'
             [[ $counted == true ]] && body+="$ADD added, $CHANGE changed, $DESTROY destroyed. "
             body+="A fresh plan shows no changes."$'\n'"Merge this pull request now."
           else
-            body="Apply stopped: $title"$'\n'"Nothing applied: the plan changed since your review."
+            body="⚪ Apply stopped: $title"$'\n'"Nothing applied: the plan changed since your review."
             [[ $counted == true ]] && body+=$'\n'"$ADD to add, $CHANGE to change, $DESTROY to destroy."
 
             if [[ -z $TEXT ]]; then

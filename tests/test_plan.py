@@ -292,18 +292,18 @@ class ReportTest(unittest.TestCase):
             "OUTCOME": "", "FINGERPRINT": "", "ADD": "", "CHANGE": "", "DESTROY": "", "TEXT": "",
         }
         cases = {
-            "failed": ({"RESULT": "failure"}, ("Plan failed", "failure", RUN_URL)),
+            "failed": ({"RESULT": "failure"}, ("🟡 Plan failed", "failure", RUN_URL)),
             "cancelled": (
                 {"RESULT": "cancelled"},
                 ("Plan cancelled: alpha @ 3f2a1c9", "newer `/plan`", RUN_URL),
             ),
             "wrong words": (
                 {"RESULT": "skipped", "REFUSAL": "command"},
-                ("Plan refused: alpha @ 3f2a1c9", "Extra words after the target.", "`/plan alpha`"),
+                ("🔴 Plan refused: alpha @ 3f2a1c9", "Extra words after the target.", "`/plan alpha`"),
             ),
             "fork": (
                 {"RESULT": "skipped", "REFUSAL": "same-repo"},
-                ("Plan refused: alpha @ 3f2a1c9", "Branch is in a fork. Push it to this repository."),
+                ("🔴 Plan refused: alpha @ 3f2a1c9", "Branch is in a fork. Push it to this repository."),
             ),
         }
         for name, (changed, expected) in cases.items():
