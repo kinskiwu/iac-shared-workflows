@@ -1,0 +1,25 @@
+# Troubleshooting
+
+Most replies tell you what to do next. These need more.
+
+## Replies
+
+| You see | What to do |
+|---|---|
+| `Plan failed` | Open the run and fix the error, then push and comment `/plan`. For `Provider dependency changes detected`, run `tofu init` and commit the lock file |
+| `Apply stopped` | Nothing was applied, because the changes differ from the ones you reviewed. Read the new plan, then comment its apply line if you agree |
+| `Apply failed` or `Apply cancelled` | Some changes may be live. Open the run, then comment `/plan` to see what's left. Don't use **Re-run failed jobs**, because it can skip the checks |
+| `Not mergeable` | Reopen the pull request if it's closed. If it has conflicts, resolve them and comment `/plan`. Otherwise GitHub was still checking for conflicts, so comment the same line again |
+| `Behind the default branch, or wrong base` | Update the branch or change its base. Then plan, approve and apply again, because an update makes a new commit |
+| `The plan text was withheld` | GitHub found a masked secret in it. Read the plan in the run |
+
+## No reply at all
+
+Look for a run in the **Actions** tab first.
+
+| You see | Why |
+|---|---|
+| No run | `iac.yml` isn't on your default branch |
+| A run with every job skipped | The comment is on an issue, or doesn't start with `/plan` or `/apply` |
+| A run that passed | The command or target is misspelled, `/apply` has no target, or the comment isn't the repo owner's |
+| A failed run | GitHub rejected `iac.yml`, or a job failed before it could reply. If an apply ran, comment `/plan` |
