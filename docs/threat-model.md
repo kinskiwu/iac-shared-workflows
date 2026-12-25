@@ -1,0 +1,49 @@
+# Threat model
+
+What can go wrong when a comment runs a pull request's code, and what stops it.
+
+One person is the only approver and the only applier. That limit is accepted for a personal setup.
+
+## How to read the table
+
+- **v0.2** marks a control that needs Google Cloud. It does not exist in v0.1.
+- **OWASP item** is the closest item in the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/top-10-for-agentic-applications-2026/).
+- A test name refers to [`tests/test_plan.py`](../tests/test_plan.py) or [`tests/test_apply.py`](../tests/test_apply.py). `mise run test` runs them.
+- A job name, such as `apply-stale`, refers to [`selftest.yml`](../.github/workflows/selftest.yml).
+
+## Threats
+
+| Threat | Control | How to check it | OWASP item |
+|---|---|---|---|
+| Someone else comments `/apply` | The gate stops the run. **v0.2:** Google refuses a token whose actor is not the owner | `test_gate_fails_closed`. On a public repo, comment from a second account | ASI03 Identity and Privilege Abuse |
+| A pull request edits its caller or the pin | Comment runs use [the default branch's workflow file](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment) | Change the pin in a pull request, comment `/plan`, and check the version the run used | ASI04 Agentic Supply Chain Vulnerabilities |
+| A branch workflow calls `apply.yml` at an unreviewed version | Agents lack the **Workflows** permission. An environment's branch limit covers its own target only. **v0.2:** Google accepts comment and schedule events on `main` only | Check each agent App's permissions | ASI03 Identity and Privilege Abuse |
+| Another account calls the public workflows | The caller's run uses its own repo and environments. **v0.2:** Google checks the repo owner's numeric ID | v0.1: no job signs in anywhere. Read the run job's steps | ASI03 Identity and Privilege Abuse |
+| A commit lands after the plan or the approval | The apply line and the approval name one commit. Apply checks out that commit | `test_gate_decides_what_may_be_applied`, `test_gate_refuses_an_old_commit_at_once`. Read the `ref` of the checkout step | ASI09 Human-Agent Trust Exploitation |
+| A commit lands between the owner's read and `/plan` | Accepted. The reply names the planned commit. **v0.2:** the plan identity cannot write | Compare the commit in the reply with the one you read | ASI09 Human-Agent Trust Exploitation |
+| The live system changes between plan and apply | The fingerprints differ and apply stops | `verdict` (it checks `apply-stale`), `saved-plan`, `test_apply_runs_only_the_reviewed_plan` | ASI08 Cascading Failures |
+| Pull request code runs with the plan credential | Plan runs only on the owner's command. Forks are refused. **v0.2:** the plan identity cannot write | `test_gate_decides_who_may_plan_what`, `test_gate_fails_closed` | ASI05 Unexpected Code Execution |
+| A write token sits beside pull request code | The run job holds `contents: read` and `id-token: write` only | Read `permissions` on the `run` job in both workflows | ASI05 Unexpected Code Execution |
+| A forged plan record | There is no record. The owner's comment carries the commit and the fingerprint | `apply.yml` reads both from the comment | ASI02 Tool Misuse and Exploitation |
+| A plan file leaks secrets | It never leaves the job | No step in either workflow uploads it | ASI03 Identity and Privilege Abuse |
+| Plan text shows private data | A public repo holds demo data only. Nothing enforces this | Read the data before you make a repo public | ASI02 Tool Misuse and Exploitation |
+| The comment text reaches a shell | It is passed through `env` only | No `${{ }}` appears inside `run:`. `mise run lint` runs zizmor | ASI05 Unexpected Code Execution |
+| An applied pull request is never merged | The `Applied` reply says to merge now. **v0.2:** the drift check on `main` fails | `test_an_apply_gives_its_counts_and_asks_for_the_merge`, `test_drift_fails_a_scheduled_run_with_changes` | ASI08 Cascading Failures |
+| Pull request code forges the run job's output | The report job accepts only digits as counts and 16 hex characters as a fingerprint. It fences the plan text | `test_run_job_outputs_are_not_trusted` | ASI09 Human-Agent Trust Exploitation |
+| A tool signed in as the owner comments | Not checked. Accepted by the owner on 2026-12-24. Give agents their own App, never your token | Check which account each agent's `gh` uses | ASI03 Identity and Privilege Abuse |
+
+## Known limits
+
+**Run job output is untrusted.** The planned commit's code runs there, including its `mise.toml` and providers. It can write any plan text, counts or fingerprint. Read the diff, not only the reply.
+
+**Nothing outside GitHub limits the run job's token until v0.2.** The job has `id-token: write`, so pull request code can request a token. The workflows themselves sign in nowhere. If a cloud already trusts your repo's tokens, check that trust before you use these workflows.
+
+**The fingerprint covers resource changes only.** An import-only, move-only or output-only difference does not change it. A plan that only imports shows `0 to add, 0 to change, 0 to destroy`.
+
+**The gate checks once.** An apply that waits in the queue does not check the approval again. Nor does it recheck the head, the pull request's state or the base branch. It does plan again and compare the fingerprint.
+
+**A re-run repeats the owner's command.** Anyone with write access can [re-run a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), and it keeps the original actor. A re-run of failed jobs can skip the gate. The fingerprint is still compared.
+
+**`push` and `pull_request` callers skip the comment checks.** The gate then checks no commenter and no approval. Only the self-test calls the workflows that way.
+
+**A comment by a tool signed in as the owner counts as the owner's.** The same holds for the owner's personal token.
