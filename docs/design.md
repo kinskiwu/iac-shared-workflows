@@ -1,463 +1,467 @@
-# iac-shared-workflows Design
+# iac-shared-workflows design
 
-Last updated: 2026-12-13 (revision 1). Status: draft for the owner's review. Nothing is built yet. It replaces the October design (`iam-career-hub/agentic-engineering/plan/iac-shared-workflows-design-october-2026.md`); [Evaluation of the October design](#evaluation-of-the-october-design) says what carries over. The WIF contract is proposed to iac-gcp and not yet confirmed.
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24. Nothing is built.
 
 ## Goal
 
-**iac-shared-workflows is a private repo of two reusable GitHub Actions workflows, `plan.yml` and `apply.yml`, that every OpenTofu repo of the owner calls.** They run plans on pull requests, drift checks on a schedule, and owner-started applies of a reviewed, saved plan.
+**One public repo shows how to set up and maintain plan, review, apply and drift automation for several IaC repos.** One person must also find it pleasant to use every day.
 
-Secondary goals, in order:
+The public claim it supports: AI agents change identity infrastructure and never hold a credential.
 
-1. One person maintains it and one person applies.
-2. A consumer adopts it with one caller file and no change to this repo.
-3. GCP decides who gets a credential; no workflow file can widen that.
-4. It costs $0 beyond GitHub Pro.
+## Goals, non-goals and anti-goals
 
-Consumers:
+**Goals:**
 
-| Consumer | Tool | Roots | Targets | Status |
-|---|---|---|---|---|
-| iac-atlas | OpenTofu | `.` | `prod` | First consumer |
-| iac-gcp | OpenTofu | `foundation` (planned only), `main` | `prod` | Second consumer |
-| iac-okta | Terragrunt 1.x Stacks | one per unit | `staging`, `production` | Later phase |
+- Plan and apply run from pull request comments, in the Atlantis style, with no server.
+- No cloud key is stored anywhere. Credentials come from GitHub OIDC through Google Workload Identity Federation.
+- Only the repo owner's comment gets a credential.
+- A repo is onboarded with one caller file.
+- Plain OpenTofu and Terragrunt Stacks are both served.
+- The first release runs with no cloud account.
+- Cost is $0 beyond GitHub Pro.
 
-**Non-goals:** a hosted orchestrator, a web UI, PR checks (the agent-safeguards kit runs them), and the GCP side of trust (iac-gcp owns it).
+**Non-goals:**
 
-## Evaluation of the October design
+- A group that decides who may apply. See [Who may apply](#who-may-apply).
+- A GitHub organization, a backend service or a web UI.
+- Pull request checks. The `agent-safeguards` kit runs them.
+- Locks across pull requests.
 
-The October design was written for iac-okta first: OpenTaco backendless, Terragrunt Stacks, `digger plan` and `digger apply` comments, a credential-free gate job, and one WIF pool per consumer. Today's needs differ: two vanilla OpenTofu repos come first, one person applies, and cost stays near $0. **Verdict: keep its security rules and drop its machinery.** The comment gate, commit statuses, OpenTaco locks and consumer module existed to make apply-on-PR safe. Apply after merge, gated by GCP conditions and a plan fingerprint, removes the need for all four.
+**Anti-goals:**
 
-| October element | Verdict | Reason |
+- An agent or bot that holds a credential or admin rights.
+- Another design revision with nothing built.
+- An employer name, count or identifier in the repo.
+
+## Approaches
+
+### Engine
+
+| Option | Verdict | Reason |
 |---|---|---|
-| Reusable workflows in a separate private repo, pinned by SHA | Keep | Built once, reused; GitHub lets a personal account's other private repos call them ([Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)) |
-| Trust decided in GCP from numeric IDs and `job_workflow_ref` | Keep | Google requires a condition for GitHub tokens and recommends `*_id` claims ([WIF for pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)) |
-| Vendor keys only in Secret Manager, fetched in the job | Keep | Every read is a Data Access log entry; no GitHub secrets |
-| Plan, fingerprint and apply of the saved plan in one job | Keep | Plan files hold sensitive values in cleartext ([tofu plan](https://opentofu.org/docs/cli/commands/plan/)); the file never leaves the job |
-| `persist-credentials: false`, `permissions: {}`, zizmor, actionlint | Keep | Unchanged practice |
-| OpenTaco, backendless | Drop | See [ADR 1](adr/0001-plain-opentofu-no-opentaco.md). It needs custom apply steps anyway, has no Stacks support ([digger#1924](https://github.com/diggerhq/digger/issues/1924), open), and its current docs do not describe a backendless mode (unverified whether it still works) |
-| Apply on the PR after `digger apply`, with a gate job | Change | Apply after merge by owner `workflow_dispatch` with the fingerprint ([ADR 2](adr/0002-apply-after-merge-by-owner-dispatch.md)). Reverses October owner decision 2; its reason, that merging releases the credential, no longer holds |
-| Bot PRs plan on the owner's `digger plan` comment | Change | The owner adds the `plan` label; GCP refuses tokens for runs another actor started |
-| Commit statuses as the plan record, report job | Drop | The owner pastes the fingerprint; nothing stores a plan record |
-| One WIF pool per consumer, consumer module in this repo | Change | Two pools in iac-gcp, plan and apply; iac-gcp owns every GCP object ([ADR 3](adr/0003-trust-in-two-wif-pools.md)) |
-| `checks.yml` running `just check` | Drop | The kit's `agentic.yml` already runs credential-free checks in every consumer ([ADR 6](adr/0006-checks-stay-in-the-kit.md)) |
-| Composite actions, scripts and the two-commit self-pin release | Drop | No self-references, so a release is one tag ([ADR 4](adr/0004-no-self-references.md)) |
-| `targets` JSON, `before` ordering, `requires_approval` | Drop | One target per call; the owner orders applies by dispatching them |
-| Tool runs (`iac run`), break-glass modes, lock release | Drop | Dispatch on `main` is the only apply path; it covers reverts and recovery |
-| Canary repo | Drop | A fixture consumer inside this repo tests the workflows; iac-atlas is the first real consumer |
-| Concurrency `queue: max` | Change | Default single queue per target; one person dispatches one apply at a time ([concurrency](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)) |
+| Own reusable workflows | **Chosen** | Nothing to run. Works with no cloud account. Serves Terragrunt Stacks |
+| OpenTaco with no backend | Rejected | It needs a lock bucket and a plan bucket. Its docs list no concurrency and failing clashes ([backendless mode](https://docs.opentaco.dev/ce/howto/backendless-mode)). Terragrunt Stacks support is an open request ([digger#1924](https://github.com/diggerhq/digger/issues/1924)) |
+| OpenTaco with its backend | Rejected | Self-hosting needs several services, PostgreSQL, a GitHub App key and a WorkOS account ([self-hosting](https://docs.opentaco.dev/self-hosting/docker-compose.md)) |
+| Atlantis | Rejected | It is a server that holds provider credentials ([deployment](https://www.runatlantis.io/docs/deployment.html)). Its docs call public repos dangerous without hardening ([security](https://www.runatlantis.io/docs/security.html)) |
+| tfaction | Rejected | Apply runs when the pull request merges ([overview](https://suzuki-shunsuke.github.io/tfaction/docs/overview)) |
+| Stategraph | Rejected | It is a hosted service, or a container with PostgreSQL ([self-hosting](https://stategraph.com/docs/admin/self-hosting)) |
 
-## Constraints
+Own workflows cost about 15 more lines per workflow, to read the comment and post the reply.
 
-| Constraint | Consequence |
-|---|---|
-| Private repos on GitHub Pro: environments and deployment branch policies work; required reviewers and wait timers do not ([deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)) | The apply gate lives in GCP conditions, not in environment reviewers |
-| Pro includes $18 of compute a month, about 3,000 Linux minutes; without a payment method usage is blocked, not billed ([Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)) | Few jobs per run; drift weekly or daily, never hourly |
-| A called workflow's `GITHUB_TOKEN` belongs to the caller's repo | The workflows never check out this repo; all logic is inline |
-| GCP principals carry no provider, only pool and attribute ([principal identifiers](https://docs.cloud.google.com/iam/docs/principal-identifiers)) | Plan and apply trust live in separate pools |
-| Re-runs use the original commit, ref and actor's privileges ([re-runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)) | A re-run cannot apply different code |
-| The owner's numeric user ID is also the repo owner ID on a personal account | `github.repository_owner_id` identifies the owner without an input |
+### Who may apply
 
-## How it works
-
-```mermaid
-%%{init: {'theme':'base','flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
-flowchart TB
-    PR["PR opened or pushed<br/>kit checks run, no credentials"] --> WHO{"Run started by the owner?"}
-    WHO -->|yes| PLAN["plan.yml as the plan SA<br/>plan each root, fingerprint, summary"]
-    WHO -->|no| LABEL["Owner reads the diff<br/>and adds the plan label"]
-    LABEL --> PLAN
-    PLAN --> MERGE["Owner reviews the plan and merges"]
-    MERGE --> DISPATCH["Owner dispatches iac.yml on main<br/>root and fingerprint"]
-    DISPATCH --> APPLY["apply.yml as the apply SA<br/>plan, compare fingerprint, apply the saved plan, re-plan clean"]
-    DRIFT["Scheduled plan.yml on main<br/>fails when any root has changes"]
-```
-
-**A change's life:**
-
-1. **Open or push.** The kit's `agentic.yml` runs checks with no credentials. If the owner started the run, `plan.yml` plans every root as the plan SA.
-2. **Bot PRs.** A run started by `agent-safeguards-bot` or Renovate gets no GCP token. The owner reads the diff and adds the `plan` label; that `labeled` run is the owner's and plans.
-3. **Review.** The run summary shows each root's plan and its fingerprint. The owner merges.
-4. **Apply.** The owner dispatches the consumer's `iac.yml` on `main` with `root` and the fingerprint. `apply.yml` plans, applies only on a match, then re-plans and fails unless nothing is left.
-5. **Mismatch.** If `main` or the live system moved since the PR plan, the apply stops and prints the new plan and fingerprint. The owner reviews it and dispatches again.
-
-**Drift** is the same plan on `main` on a schedule. Any root with changes fails the run. Unapplied merges show up the same way, so nothing stays half done unnoticed.
-
-## Interface
-
-Each consumer adds one caller, `.github/workflows/iac.yml`. iac-atlas's:
-
-```yaml
-name: iac
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, labeled]
-  schedule:
-    - cron: "17 6 * * 1" # weekly drift
-  workflow_dispatch:
-    inputs:
-      root:
-        type: choice
-        options: ["."]
-      fingerprint:
-        description: Plan fingerprint to apply; leave empty to plan main only
-        type: string
-        default: ""
-permissions: {}
-jobs:
-  plan:
-    if: github.event_name != 'workflow_dispatch' || inputs.fingerprint == ''
-    permissions:
-      contents: read  # check out the repo
-      id-token: write # WIF token for the plan service account
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<sha> # v0.1.0
-    with:
-      workload_identity_provider: projects/<number>/locations/global/workloadIdentityPools/github-plan/providers/github
-      service_account: iac-atlas-plan@<project>.iam.gserviceaccount.com
-      roots: '["."]'
-      secret: projects/<project>/secrets/atlas-prod-plan/versions/latest
-      policy_dir: guardrails
-  apply:
-    if: github.event_name == 'workflow_dispatch' && inputs.fingerprint != ''
-    permissions:
-      contents: read  # check out main
-      id-token: write # WIF token for the apply service account
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<sha> # v0.1.0
-    with:
-      workload_identity_provider: projects/<number>/locations/global/workloadIdentityPools/github-apply/providers/github
-      service_account: iac-atlas-apply@<project>.iam.gserviceaccount.com
-      target: prod
-      root: ${{ inputs.root }}
-      fingerprint: ${{ inputs.fingerprint }}
-      secret: projects/<project>/secrets/atlas-prod-apply/versions/latest
-      policy_dir: guardrails
-```
-
-### `plan.yml`
-
-| Input | Type | Default | Meaning |
-|---|---|---|---|
-| `workload_identity_provider` | string | `""` | Full resource name of the `github-plan` provider; empty skips GCP auth (fixture tests) |
-| `service_account` | string | `""` | Plan SA email |
-| `roots` | string | `'["."]'` | JSON array of root directories, planned in order in one job |
-| `secret` | string | `""` | Secret Manager version holding the vendor's plan credentials |
-| `policy_dir` | string | `""` | Conftest policy directory, run against each root's plan JSON |
-
-| Output | Meaning |
-|---|---|
-| `fingerprints` | JSON object of root to fingerprint |
-| `has_changes` | `true` when any root has changes |
-
-### `apply.yml`
-
-| Input | Type | Required | Meaning |
-|---|---|---|---|
-| `workload_identity_provider` | string | no | Full resource name of the `github-apply` provider |
-| `service_account` | string | no | Apply SA email |
-| `target` | string | yes | GitHub environment name, such as `prod`; it lands in the token's `sub` |
-| `root` | string | yes | One root directory |
-| `fingerprint` | string | yes | The reviewed plan's fingerprint |
-| `secret` | string | no | Secret Manager version holding the vendor's apply credentials |
-| `policy_dir` | string | no | As in `plan.yml` |
-
-Neither workflow takes GitHub secrets. Renaming or removing an input, or changing a default, is a major release.
-
-### Selecting roots and the tool
-
-- **One root:** `roots: '["."]'`.
-- **Two roots:** iac-gcp passes `'["foundation","main"]'` to `plan.yml` and offers only `main` as a dispatch choice. Its foundation root stays owner-applied locally, because CI must not manage the identities that trust it. Planning it in CI still catches console edits to trust.
-- **Several targets:** the caller adds one `plan` job per target, each with its own SA and secret. Jobs run in parallel.
-- **Terragrunt:** v1 runs `tofu` only. iac-okta's adoption adds a `tool` input, default `tofu`, as a minor release. Each Terragrunt unit is then one root, run with `terragrunt --working-dir <root> plan`. Units stay separate roots so each apply is one saved plan. Terragrunt 1.x can list changed units with `--filter '[main...HEAD]'` ([run](https://docs.terragrunt.com/reference/cli/commands/run)), which fills `roots`.
-
-Tool versions come from the consumer's own `mise.toml` or `.tool-versions`, installed by `jdx/mise-action` ([README](https://github.com/jdx/mise-action)). This repo pins mise itself, not OpenTofu.
-
-## Identity and trust
-
-**GCP decides which run gets which identity, from claims a PR cannot change.** The pools and service accounts live in iac-gcp ([ADR 3](adr/0003-trust-in-two-wif-pools.md)). This section is the contract iac-gcp implements.
-
-| Identity | Can | Bound to |
+| Option | Verdict | Reason |
 |---|---|---|
-| Owner's GitHub login | Review, merge, add the `plan` label, dispatch applies | Its numeric ID in both pool conditions |
-| `agent-safeguards-bot`, Renovate | Push branches, open PRs | Nothing in GCP; their runs get no token |
-| Plan SA `<repo>-plan`, one per consumer and target | Read state objects, KMS decrypt, read its plan secret | Pool `github-plan`, `principalSet` on `attribute.repository_id/<repo id>` |
-| Apply SA `<repo>-apply`, one per consumer and target | Read and write state and lock objects, KMS encrypt and decrypt, read its apply secret, manage the consumer's resources | Pool `github-apply`, `principal` on subject `repo:kinskiwu/<repo>:environment:<target>` |
+| Only the repo owner, checked by Google | **Chosen** | One model for public and private repos. Nothing to run |
+| An Okta group that fills a GitHub environment's reviewer list | Parked | Adds a click per apply. It needs the GitHub settings code first |
+| A GitHub team in a free organization | Parked | Teams need an organization ([about teams](https://docs.github.com/en/organizations/organizing-members-into-teams/about-teams)). Reviewer gates cover public repos only ([environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)) |
+| An Okta group written into Google bindings | Parked | More trust code, and removal waits for the next trust apply |
+| A service on Cloud Run that checks Okta on every apply | Rejected | It is a credential-minting service to write and patch |
 
-Jobs impersonate the SAs through `google-github-actions/auth` rather than using direct federation. Cloud Run does not support direct resource access ([supported services](https://docs.cloud.google.com/iam/docs/federated-identity-supported-services)), and one model serves every consumer.
+Both parked options that use a reviewer list need no change to the workflows. The apply job already runs in a GitHub environment.
 
-**Pool `github-plan`, provider `github`, condition:**
+## How a change flows
 
-```
-assertion.repository_owner_id == '<owner id>' &&
-assertion.job_workflow_ref.split('@')[0] == 'kinskiwu/iac-shared-workflows/.github/workflows/plan.yml' &&
-((assertion.event_name == 'pull_request' && assertion.actor_id == '<owner id>') ||
- (assertion.ref == 'refs/heads/main' &&
-  (assertion.event_name == 'push' || assertion.event_name == 'schedule' || assertion.event_name == 'workflow_dispatch')))
-```
+1. An agent opens a pull request through the agent author GitHub App. It holds no cloud or vendor credential.
+2. The `agent-safeguards` kit runs its checks with no credentials.
+3. The owner reads the diff and comments `/plan`.
+4. The bot replies with the plan and one apply line. The line names the target, the commit and a fingerprint of the changes.
+5. The owner approves the pull request at that commit.
+6. The owner pastes the apply line as a comment.
+7. The bot applies that exact plan and replies with the result.
+8. The owner merges.
 
-**Pool `github-apply`, provider `github`, condition:**
+A comment-triggered run always uses the workflow file on the default branch ([issue_comment](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment)). A pull request cannot change its own caller or the pinned workflow version.
 
-```
-assertion.repository_owner_id == '<owner id>' &&
-assertion.job_workflow_ref.split('@')[0] == 'kinskiwu/iac-shared-workflows/.github/workflows/apply.yml' &&
-assertion.event_name == 'workflow_dispatch' &&
-assertion.ref == 'refs/heads/main' &&
-assertion.actor_id == '<owner id>'
-```
+**A comment-triggered workflow that runs pull request code is a known risk.** GitHub warns that one which runs a fork's code is vulnerable ([guidance](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)). The [threat model summary](#threat-model-summary) lists the controls.
 
-Both providers map `google.subject = assertion.sub`, `attribute.repository_id`, and every claim the condition reads. Google requires a claim to be mapped before a condition uses it ([WIF for pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)). `split` is a documented mapping function ([WIF](https://docs.cloud.google.com/iam/docs/workload-identity-federation#mapping)). All claims used are in GitHub's claim table ([OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)).
+## Commands and replies
 
-What each clause stops:
+A **target** is one root, one GitHub environment pair, one plan identity and one apply identity.
 
-| Clause | Stops |
+| Comment | Effect |
 |---|---|
-| `repository_owner_id` | Tokens from any other account |
-| `job_workflow_ref` path | A consumer's inline job, or a PR's own workflow, getting a token |
-| `actor_id` on PR events | Plans of bot, Renovate or fork PRs until the owner labels them |
-| `ref` and event list on `main` | `pull_request_target`, `issue_comment` and branch pushes running with `main`'s trust |
-| Apply pool: dispatch by the owner on `main` | Any apply the owner did not start, or of unmerged code |
-| Separate pools | A plan token matching an apply binding |
-| Subject with `environment:<target>` | A staging apply job minting a production token |
+| `/plan` | Plans every target in the caller |
+| `/plan <target>` | Plans one target |
+| `/apply <target> <commit> <fingerprint>` | Applies one target, at that commit, only if the plan still matches |
 
-The version after `@` is not pinned in GCP. The consumer's reviewed `main` names it, so a version bump needs no GCP change.
+The owner never types the apply line. The plan reply prints it, ready to copy.
 
-## Vendor credentials
+**Nothing stores a plan record.** The apply comment carries what the owner reviewed. A stored record could be forged by any workflow that runs in the repo.
 
-**Vendor keys live only in Secret Manager and reach the job at run time through the job's SA.** A secret version's payload is a JSON object of environment variables:
+The bot posts a new comment for each run:
 
-```json
-{"MONGODB_ATLAS_CLIENT_ID": "…", "MONGODB_ATLAS_CLIENT_SECRET": "…"}
+```text
+Plan: github @ 3f2a1c9
+2 to add, 1 to change, 0 to destroy.
+<plan text, collapsed>
+To apply this exact plan, comment:
+/apply github 3f2a1c9d0b6e4a8f7c215d9e3b0a6f4c8d2e1b7a 9b1de07a44c1f0aa
 ```
 
-JSON carries multi-line values such as Okta's PEM private key. The job reads it with `google-github-actions/get-secretmanager-secrets`, which masks the value ([README](https://github.com/google-github-actions/get-secretmanager-secrets)). It then masks every line of every value and exports each key. Keys must match `^[A-Z][A-Z0-9_]*$` and must not start with `GITHUB_`, `RUNNER_` or `ACTIONS_`, or be `PATH`; otherwise the job fails.
+```text
+Apply refused: github @ 3f2a1c9
+Rule not met: approved. The owner has not approved commit 3f2a1c9.
+```
 
-Plan SAs read only plan secrets and apply SAs only apply secrets. iac-gcp needs no vendor secret: the `google` provider uses the job's WIF credentials. Each secret costs nothing within 6 active versions per billing account, then about $0.06 a month ([pricing](https://cloud.google.com/secret-manager/pricing)).
+```text
+Applied: github @ 3f2a1c9
+2 added, 1 changed, 0 destroyed. A fresh plan shows no changes.
+Merge this pull request now.
+```
+
+A comment from anyone but the owner starts a run that stops at once. The bot does not reply to it.
 
 ## Plan
 
-`plan.yml` runs one job, `plan`, with `contents: read` and `id-token: write`:
+`plan.yml` runs three jobs:
 
-1. Skip unless the run is not a PR, or the owner started it and any label added is `plan`. GCP enforces the same rule; the skip only avoids a confusing auth failure.
-2. Check out the event's commit with `persist-credentials: false`.
-3. Install the consumer's pinned tools with `jdx/mise-action`, cache off.
-4. Authenticate as the plan SA and export the plan secret.
-5. For each root: `tofu init -input=false -lockfile=readonly`, then `tofu plan -input=false -lock=false -out=tfplan -detailed-exitcode`.
-6. Run Conftest on `tofu show -json tfplan` when `policy_dir` is set.
-7. Write `tofu show -no-color tfplan`, cut to 60,000 characters per root, and the fingerprint to the step summary. A summary holds at most 1 MiB ([workflow commands](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands)).
-8. On `schedule`, fail when any root has changes.
+| Job | Holds | Does |
+|---|---|---|
+| Gate | No credentials, no checkout | Checks the commenter and the pull request. Resolves the head commit |
+| Run | `contents: read`, `id-token: write` | Checks out that commit, plans, computes the fingerprint |
+| Report | `pull-requests: write`, no checkout | Posts the reply |
 
-Plans run `-lock=false`, so plan SAs never write state. The docs warn this is unsafe with concurrent commands ([tofu plan](https://opentofu.org/docs/cli/commands/plan/)). A plan that races an apply only yields a stale fingerprint, which the apply rejects.
+The gate refuses a pull request from a fork.
 
-**Fingerprint:** the SHA-256 of the plan's resource changes, excluding `no-op` and `read`, sorted by address:
+The run job does this:
 
-```
+1. Check out the commit with `persist-credentials: false`.
+2. Install the consumer's pinned tools from its `mise.toml`.
+3. Sign in to Google as the plan identity. Read the vendor secret.
+4. Run `tofu init -input=false -lockfile=readonly`.
+5. Run `tofu plan -input=false -lock=false -out=tfplan`.
+6. Compute the fingerprint.
+
+**The fingerprint** is the first 16 hex characters of a SHA-256. The hash covers the plan's resource changes, sorted by address:
+
+```bash
 tofu show -json tfplan |
   jq -cS '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
            | {address, change}] | sort_by(.address)' | sha256sum
 ```
 
-`change` holds actions, before, after, unknown and sensitive paths, and import data. Any difference fails closed.
+The plan file never leaves the job. A saved plan may hold secrets in cleartext ([tofu plan](https://opentofu.org/docs/cli/commands/plan/)).
+
+**Plan text posted on a public repo is public.**
+
+A public consumer must hold demo data only. `iac-okta` holds fake people on a test domain.
+
+**A commit pushed just before `/plan` is planned without the owner having read it.** This risk is accepted. The plan identity cannot write, and the reply names the planned commit.
 
 ## Apply
 
-`apply.yml` runs one job, `apply`, with `contents: read`, `id-token: write` and `environment: <target>`:
+`apply.yml` has the same three jobs. Its gate refuses unless every rule holds:
 
-1. Check out `main`'s commit with `persist-credentials: false`; install tools; authenticate as the apply SA; export the apply secret.
-2. `tofu init`, then `tofu plan -input=false -out=tfplan`, holding the state lock.
-3. Conftest, as in plan.
-4. Compute the fingerprint. On a mismatch, write the plan and the new fingerprint to the summary and fail.
-5. With no changes, report nothing to apply and stop.
-6. `tofu apply -input=false tfplan`. OpenTofu rejects a saved plan whose state changed since it was made.
-7. `tofu plan -input=false -detailed-exitcode`; anything but exit 0 fails the run as not converged.
+| Rule | Atlantis name | Check |
+|---|---|---|
+| The commenter is the repo owner | | The comment author's ID equals the repo owner's ID |
+| The pull request is from this repo | | Head repo equals base repo |
+| No conflicts | `mergeable` | GitHub reports the pull request as mergeable |
+| Up to date with `main` | `undiverged` | The branch is not behind its base |
+| The commit is still the head | | The full commit SHA in the comment equals the head commit |
+| The owner approved this commit | `approved` | The owner's latest review approves the head commit |
 
-The environment gives each apply a GitHub deployment record and the token its `environment` claim. The owner sets a deployment branch policy of `main` on it, which Pro supports on private repos ([environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)).
+A review carries the commit it was made on ([reviews API](https://docs.github.com/en/rest/pulls/reviews)). The `approved` rule is skipped on a pull request the owner opened. GitHub does not let an author approve their own pull request ([approving](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews)).
+
+The run job uses the target's GitHub environment. It does this:
+
+1. Check out the commit named in the comment. Install tools.
+2. Sign in to Google as the apply identity. Read the vendor secret.
+3. Run `tofu init`, then `tofu plan -input=false -out=tfplan`, holding the state lock.
+4. Compare the fingerprint with the one in the comment. On a mismatch, stop and reply with the new plan.
+5. Run `tofu apply -input=false tfplan`.
+6. Plan again. Fail unless nothing is left to change.
 
 ## Drift
 
-The consumer's `schedule` trigger runs `plan.yml` on `main` as the plan SA. A root with changes fails the run, and the summary shows the plan and fingerprint. To fix drift, the owner either changes code in a PR or dispatches an apply with that fingerprint to restore the code's state.
+A schedule in the caller runs `plan.yml` on `main` as the plan identity. The run fails when any target has changes.
 
-GitHub notifies the user who last changed the cron line ([schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)). The owner edits that line, and workflow files are gate files in the kit, so it stays the owner. Schedules: weekly for iac-atlas, daily for iac-gcp, whose foundation root guards trust.
+An applied pull request that is not merged shows up as drift.
 
-## Concurrency
+GitHub disables schedules in a public repo after 60 days with no repo activity ([schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)). The README's operate section says how to turn them back on.
 
-| Job | Group | Behaviour |
+## Trust in Google Cloud
+
+**Google decides which run gets which identity, from claims a pull request cannot change.** `modules/gcp-trust` in this repo creates the pools, providers, service accounts and bindings.
+
+| Identity | Can | Gets a credential |
 |---|---|---|
-| `plan` on a PR | repository, PR number, SA | A new push cancels the running plan |
-| `plan` on `main` | repository, run ID | Never cancelled |
-| `apply` | repository, target | One apply per target at a time; a newer pending run replaces an older pending one |
+| The owner's GitHub login | Comment, approve, merge | Never directly |
+| The agent author App | Push branches, open pull requests | Never |
+| Plan service account, one per target | Read state and its plan secret | Through pool `github-plan` |
+| Apply service account, one per target | Write state, read its apply secret, manage the target's resources | Through pool `github-apply` |
 
-The default queue holds one pending run per group ([concurrency](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)). One person dispatches one apply at a time, so a larger queue adds nothing. Every job sets `timeout-minutes`: 20 for plan, 30 for apply.
+The two pools are separate because a principal identifier names a pool and no provider ([principal identifiers](https://docs.cloud.google.com/iam/docs/principal-identifiers)). Google also advises one provider per pool ([best practices](https://docs.cloud.google.com/iam/docs/best-practices-for-using-workload-identity-federation)).
 
-## Versioning and pinning
+**Pool `github-plan` accepts a token only when all of this holds:**
 
-- **Releases** are `vX.Y.Z` tags the owner pushes on `main`. A breaking input change is a major release. `CHANGELOG.md` has one line per release.
-- **No self-references.** The workflows call only third-party actions, so a release is one commit and one tag ([ADR 4](adr/0004-no-self-references.md)).
-- **Consumers** pin each workflow by full SHA with a `# vX.Y.Z` comment.
-- **Third-party actions** are pinned by full SHA with a version comment, and zizmor's `unpinned-uses` enforces hash pins ([audits](https://docs.zizmor.sh/audits/)).
-- **Starting pins**, verified 2026-12-13: `actions/checkout` v7.0.1, `jdx/mise-action` v5.6.0, `google-github-actions/auth` v3.0.0, `google-github-actions/get-secretmanager-secrets` v3.0.0. SHAs are taken from each release at build time.
-- **Versions:** v0.x while iac-atlas and iac-gcp run their first cycles; v1.0.0 once each has run a plan, an apply and a drift run.
+```
+assertion.repository_owner_id == '<owner id>' &&
+assertion.job_workflow_ref.split('@')[0] == '<owner>/iac-shared-workflows/.github/workflows/plan.yml' &&
+assertion.ref == 'refs/heads/main' &&
+(assertion.event_name == 'schedule' ||
+ (assertion.event_name == 'issue_comment' && assertion.actor_id == '<owner id>'))
+```
 
-## Renovate
+**Pool `github-apply` accepts a token only when all of this holds:**
 
-This repo and every consumer extend the kit's Renovate preset. Its `github-actions` manager extracts reusable workflow calls as `workflow` dependencies and updates a SHA pin from its version comment ([manager](https://docs.renovatebot.com/modules/manager/github-actions/)). It also bumps the `version:` input of `jdx/mise-action` here.
+```
+assertion.repository_owner_id == '<owner id>' &&
+assertion.job_workflow_ref.split('@')[0] == '<owner>/iac-shared-workflows/.github/workflows/apply.yml' &&
+assertion.ref == 'refs/heads/main' &&
+assertion.event_name == 'issue_comment' &&
+assertion.actor_id == '<owner id>'
+```
 
-The hosted app must be installed on this repo and on each consumer. Whether it reads a private repo's tags from another private repo is unverified; the first consumer's Renovate run checks it (H3).
+Google advises the numeric `*_id` claims, which cannot be reused ([WIF for pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)). `split` and `+` are documented mapping functions ([WIF](https://docs.cloud.google.com/iam/docs/workload-identity-federation)).
 
-## Linters and tests
+Each provider maps one custom attribute:
 
-This repo adopts the kit. Its `agentic.yml` runs these repo commands on every PR, with no credentials:
+```
+attribute.target = assertion.repository_id + ':' + assertion.environment
+```
 
-| Command | Runs |
+Each service account is bound to one value of it, such as `<repo id>:staging`. The binding does not depend on the repo's name or on the token's subject format.
+
+What Google cannot see, the workflow checks: the approval, the commit and the fingerprint.
+
+The owner's numeric ID is an input to the module. The consumer that calls the module supplies it.
+
+## Vendor credentials
+
+Vendor keys live only in Secret Manager. The job reads them at run time through its service account.
+
+A secret's payload is a JSON object of environment variables. The job masks each value, then exports each key.
+
+## The caller file
+
+Each consumer adds `.github/workflows/iac.yml`:
+
+```yaml
+name: iac
+on:
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "17 6 * * 1" # weekly drift
+permissions: {}
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '/plan'))
+    permissions:
+      contents: read        # check out the planned commit
+      id-token: write       # token for the plan identity
+      pull-requests: write  # post the reply
+    uses: <owner>/iac-shared-workflows/.github/workflows/plan.yml@<sha> # v0.2.0
+    with:
+      target: github
+      root: github
+      workload_identity_provider: projects/<number>/locations/global/workloadIdentityPools/github-plan/providers/github
+      service_account: <plan service account email>
+      secret: projects/<project>/secrets/github-plan/versions/latest
+  apply:
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/apply')
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: <owner>/iac-shared-workflows/.github/workflows/apply.yml@<sha> # v0.2.0
+    with:
+      target: github
+      root: github
+      workload_identity_provider: projects/<number>/locations/global/workloadIdentityPools/github-apply/providers/github
+      service_account: <apply service account email>
+      secret: projects/<project>/secrets/github-apply/versions/latest
+```
+
+A repo with several targets lists them in a matrix on each job.
+
+| Input | Meaning |
 |---|---|
-| `actionlint` | Every workflow, with ShellCheck on inline scripts; it validates calls to local reusable workflows ([checks](https://github.com/rhysd/actionlint/blob/main/docs/checks.md)) |
-| `zizmor --offline --pedantic` | Every workflow; `zizmor.yml` sets `unpinned-uses` to hash pins ([usage](https://docs.zizmor.sh/usage/)) |
+| `target` | The name used in comments and environments |
+| `root` | The directory to run in |
+| `tool` | `tofu` or `terragrunt`. Default `tofu` |
+| `workload_identity_provider` | The pool provider's full name. Empty skips Google sign-in |
+| `service_account` | The identity to act as |
+| `secret` | The Secret Manager version with the vendor credentials. Optional |
 
-`selftest.yml` is the fixture consumer. On each PR it calls `./.github/workflows/plan.yml` and `apply.yml` with no GCP inputs, against `tests/fixture/`: three roots of `terraform_data` resources with local state.
+Each target needs two GitHub environments, `<target>-plan` and `<target>`, both limited to `main`. Neither workflow takes a GitHub secret.
 
-| Test | Proves |
-|---|---|
-| Plan roots `a`, `a_copy` and `b` | Equal configurations give equal fingerprints; a different one does not |
-| Apply root `a` with its fingerprint | The saved plan applies and the re-plan is clean |
-| A secret-export step fed a fixture payload | Keys export, masks apply, bad keys fail |
+## Consumer shapes
 
-Consumers run actionlint and zizmor on their own callers through their kit commands.
+| Consumer | Tool | Targets | Notes |
+|---|---|---|---|
+| This repo | OpenTofu | Fixture roots | No cloud. It is the self-test and the live demo |
+| `iac-infra`, private | OpenTofu | `gcp-trust`, `gcp-main`, `github`, `atlas` | `gcp-trust` has no apply job. The owner applies it by hand |
+| `iac-okta`, public | Terragrunt Stacks | `staging`, `production` | One target per stack |
 
-## Security model
+A private repo may call a public reusable workflow ([reusing workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)).
 
-| Threat | Control |
-|---|---|
-| A PR edits its caller: inputs, triggers or the pin | GCP binds plan tokens to `plan.yml` in this repo and the owner as actor; apply tokens need an owner dispatch on `main` |
-| Bot or Renovate PR code reads plan credentials | No token until the owner adds `plan` after reading the diff |
-| A fork PR | Fork PR tokens are read-only ([events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)); the actor is not the owner, so GCP refuses. Whether fork runs can mint OIDC tokens at all is unverified; the actor clause covers both cases |
-| `pull_request_target` or `issue_comment` callers | Not used; the plan pool accepts only listed events, and zizmor's `dangerous-triggers` flags them |
-| Code pushed after review is applied | Apply needs a matching fingerprint of `main`'s plan; a re-run reuses the original commit |
-| A plan file leaks secrets | It never leaves the job; no artifacts, no caches |
-| Credentials persist in the checkout | `persist-credentials: false`; the auth action deletes its credential file after the job ([README](https://github.com/google-github-actions/auth)) |
-| A token with write scopes runs PR code | `permissions: {}` at workflow level; jobs hold only `contents: read` and `id-token: write` |
-| Script injection | Event fields reach shell only through `env:`; zizmor's `template-injection` audit |
-| Cache poisoning | mise caching is off; tools download each run |
-| A secret payload overrides runner variables | Key allowlist and denylist in the export step |
-| Someone loosens a pool condition in the console | iac-gcp's foundation root is planned daily, so the change fails drift |
-| One consumer borrows another's identity | Bindings name the numeric `repository_id` or the repo's subject |
+For Terragrunt, a target is one stack directory. How its units plan and apply with saved plans is settled by a spike in v0.3. The fallback is one target per unit.
 
-Re-runs keep the original actor's privileges. Whether a re-run's OIDC `actor_id` is the original actor or the re-runner is unverified. Either way the commit and inputs are unchanged, so a bot re-run of the owner's apply applies the same reviewed plan.
-
-The owner is the only approver and applier. That separation-of-duties limit is accepted for a personal lab, as in iac-okta.
-
-## Cost
-
-| Item | Monthly |
-|---|---|
-| GitHub Actions | About 2 minutes per plan, 3 per apply. 40 PR plans, 20 applies, 30 daily and 4 weekly drift runs: about 300 of 3,000 minutes |
-| Secret Manager | $0 within 6 active versions; about $0.06 per version beyond |
-| Workload Identity Federation | Unverified; no pricing page lists a charge |
-| Renovate hosted app | $0; the Marketplace listing says it is free for private repos ([Renovate app](https://github.com/marketplace/renovate)) |
-
-## Repository layout
+## Repo layout
 
 ```
 iac-shared-workflows/
-├── AGENTS.md                    # canonical; CLAUDE.md is a symlink to it
-├── README.md                    # consumer guide: the caller, inputs, onboarding
+├── README.md
 ├── CHANGELOG.md
-├── LICENSE                      # Apache-2.0
-├── .agent-safeguards.toml       # kit config: actionlint and zizmor commands
-├── mise.toml                    # actionlint, shellcheck, zizmor, opentofu for the fixture
-├── renovate.json                # extends the kit preset
-├── zizmor.yml                   # unpinned-uses: hash-pin
+├── LICENSE
+├── AGENTS.md
+├── mise.toml
+├── renovate.json
 ├── .github/workflows/
-│   ├── plan.yml                 # reusable: PR plan, main plan, drift
-│   ├── apply.yml                # reusable: fingerprinted saved-plan apply
-│   ├── agentic.yml              # this repo's PR checks via the kit
-│   └── selftest.yml             # fixture consumer calling plan.yml and apply.yml
-├── docs/
-│   ├── design.md
-│   └── adr/
-└── tests/fixture/
-    ├── a/ a_copy/ b/            # terraform_data roots, local state
-    └── secret.json              # fake payload for the export test
+│   ├── plan.yml        # reusable
+│   ├── apply.yml       # reusable
+│   ├── iac.yml         # this repo's own caller, for the fixture
+│   └── selftest.yml
+├── modules/
+│   ├── gcp-trust/      # from v0.2
+│   └── github-repo/    # from v0.4
+├── tests/fixture/
+└── docs/
+    ├── design.md
+    └── threat-model.md
 ```
 
-## One-way and two-way doors
+The two reusable workflows hold all their logic inline. They call third-party actions only, so a release is one commit and one tag.
 
-### One-way doors: decided now
+## What the README teaches
 
-| Decision | Choice | Why changing it later is expensive |
+| Section | Covers |
+|---|---|
+| Set up | The trust module, the two pools, the environments and the ruleset |
+| Onboard a repo | The caller file, a target and its secret |
+| Operate | The commands, each bot reply, each refusal and its fix, drift |
+| Upgrade | Pins, Renovate, the changelog and the release check |
+| Threat model | A summary, with a link to `docs/threat-model.md` |
+| If you know Atlantis | Each Atlantis concept and how this repo does it |
+
+Each consumer's ruleset requires one approval and dismisses approvals when new commits arrive ([available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)). The repo admin may bypass it, so the owner can merge a pull request they opened.
+
+## Threat model summary
+
+`docs/threat-model.md` holds the full table. Each row names a threat, its control and how to check it. Rows map to the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/top-10-for-agentic-applications-2026/).
+
+| Threat | Control |
+|---|---|
+| Someone else comments `/apply` | The gate stops the run. Google refuses a token whose actor is not the owner |
+| A pull request edits its caller or the pin | Comment-triggered runs use the default branch's workflow file |
+| A branch workflow calls `apply.yml` at an unreviewed version | Google accepts comment and schedule events on `main` only |
+| Another account calls the public workflows | Google checks the repo owner's numeric ID |
+| A commit lands after the plan or the approval | The apply comment and the approval name one commit. Apply checks out that commit |
+| A commit lands between the owner's read and `/plan` | Accepted. The plan identity cannot write, and the reply names the commit |
+| The live system changes between plan and apply | The fingerprints differ and apply stops |
+| Pull request code runs with the plan credential | Plan runs only on the owner's command. The plan identity cannot write. Fork pull requests are refused |
+| A write token sits beside pull request code | The run job holds `contents: read` and `id-token: write` only |
+| A forged plan record | There is no record. The owner's comment carries the commit and the fingerprint |
+| A plan file leaks secrets | It never leaves the job |
+| Plan text shows private data | A public consumer holds demo data only |
+| The comment text reaches a shell | It is passed through `env` only |
+| An applied pull request is never merged | The drift check on `main` fails |
+
+**One person is the only approver and the only applier.** That limit is accepted for a personal setup.
+
+## Versioning and upkeep
+
+- **Releases** are `vX.Y.Z` tags on `main`. A breaking input change is a major release.
+- **Consumers** pin each workflow by full commit SHA, with the version in a comment.
+- **Third-party actions** are pinned the same way.
+- **Renovate** proposes each pin bump, through the kit's preset.
+- **Linters** come from the kit: actionlint and zizmor. zizmor flags `issue_comment` as a dangerous trigger ([audits](https://docs.zizmor.sh/audits/)). Each caller carries an ignore that names the gate job as the reason.
+- **`CHANGELOG.md`** has one line per release.
+- **The release check** runs before every tag. See [Self-test](#self-test).
+- **v1.0.0** ships once both real consumers have run a plan, an apply and a drift check.
+
+## Self-test
+
+| Layer | Runs | Proves |
 |---|---|---|
-| Repo and workflow paths | `kinskiwu/iac-shared-workflows`, `.github/workflows/plan.yml` and `apply.yml` | Every pool condition and every caller names them |
-| Trust model | Two pools in iac-gcp; claims `repository_owner_id`, `repository_id`, `job_workflow_ref`, `event_name`, `ref`, `actor_id`, `sub` | Every SA binding and every consumer's identity depends on it |
-| Apply trigger | Owner dispatch on `main` with a fingerprint | Callers, conditions and the owner's routine all assume it |
-| Secret payload | JSON object of environment variables | Every vendor secret is filled by hand in this format |
-| No self-references | Logic inline; third-party actions only | Adding them later brings the two-commit release |
-| Saved plan stays in the job | No plan artifacts or plan bucket | A plan store needs encryption, a key split and retention |
+| `selftest.yml` | On every pull request here, with no cloud | Equal roots give equal fingerprints. A saved plan applies and re-plans clean. The secret export masks values and rejects bad keys |
+| Release check | The owner comments `/plan`, then pastes the apply line, on a fixture pull request here | The comment gate and the replies work from the default branch |
 
-### Two-way doors: kept simple
+`selftest.yml` calls the local workflows on the `pull_request` event. For that event the gate takes the commit from the event and the fingerprint from an input. Google refuses that event, so the path grants nothing.
 
-Input defaults, summary format, PR comments, the `plan` label's name, drift schedules, tool and action versions, linter settings, concurrency queue size, a matrix per root, and Terragrunt support. Each changes in one release with no GCP change.
+The fixture roots hold `terraform_data` resources with local state. The fixture's environments have no branch limit, because they guard no credential.
 
-## Future changes
+This repo's caller has no schedule, because local state does not outlast a job. The self-test proves that drift mode fails on a root with changes. A real consumer first proves a clean drift run in v0.2.
 
-| Change | This repo | iac-gcp | Consumer |
-|---|---|---|---|
-| New consumer repo | None | One entry in the consumers map: SAs, bindings, bucket, key, secrets | `iac.yml`, a `prod` environment, Renovate |
-| New vendor | None | Two empty secret containers and accessor grants | `secret` inputs; the owner adds the JSON versions |
-| New target, such as staging | None | A second SA pair bound to `environment:staging` | A second plan job; `target` choice in dispatch |
-| Second maintainer | None | Their numeric ID joins both `actor_id` clauses | `CODEOWNERS`, branch protection |
-| Move repos to an organization | Paths in docs | `repository_owner_id` and the workflow path prefix | Every `uses:` path |
-| Terragrunt consumer (iac-okta) | `tool` input, minor release | Per-target SAs | Roots from `terragrunt find --filter` |
-| Slow plans with many roots | None, or a matrix option | None | Split roots across plan jobs |
-| PR plan comments | A comment job with `pull-requests: write`, no checkout | None | Grant that permission |
+## Releases
 
-## Owner questions
-
-Each carries a recommendation; the design proceeds on it.
-
-1. **Apply after merge by your dispatch, replacing October's apply-on-PR (your decision 2 of 2026-10-25).** **Recommended: yes.** GCP then refuses any apply you did not start, so merging releases nothing.
-2. **Your numeric GitHub user ID and each repo's numeric ID** for iac-gcp's conditions. Read them with `gh api user --jq .id` and `gh api repos/kinskiwu/<repo> --jq .id`. They are identifiers, not secrets.
-3. **Repo settings only you can set:** Actions access "Accessible from repositories owned by kinskiwu", a `prod` environment per consumer limited to `main`, and the Renovate app on this repo.
-
-## Hypotheses
-
-| # | Hypothesis | Check |
+| Release | Contents | Needs |
 |---|---|---|
-| H1 | `job_workflow_ref` for a SHA-pinned call is `kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<sha>` | iac-atlas's first plan prints the decoded claims; GCP accepts the token |
-| H2 | Identical code and state give identical fingerprints across jobs | Fixture test; then iac-atlas's first apply matches its PR plan |
-| H3 | Hosted Renovate bumps a private reusable-workflow pin in another private repo | First Renovate PR in iac-atlas after a release |
-| H4 | A `labeled` run carries the labeler as `actor_id` | iac-atlas's first bot PR |
-| H5 | `tofu apply tfplan` refuses a stale saved plan | Fixture: change local state between plan and apply |
+| v0.1 | `plan.yml`, `apply.yml`, the gate, the replies, the fixture, the self-test, the README, the threat model. The repo is public | No cloud account |
+| v0.2 | `modules/gcp-trust`, Google sign-in, the vendor secret step. First consumer: `iac-infra` | A Google Cloud project |
+| v0.3 | The `tool` input for Terragrunt, a `policy_dir` input for Conftest. Consumer: `iac-okta` | Two Okta orgs |
+| v0.4 | `modules/github-repo` | Two GitHub Apps for settings |
+| v1.0 | No new features | `iac-infra` and `iac-okta` have each run plan, apply and drift |
 
-## ADRs
+## Decisions
 
-1. [Plain OpenTofu, no OpenTaco](adr/0001-plain-opentofu-no-opentaco.md)
-2. [Apply after merge by owner dispatch](adr/0002-apply-after-merge-by-owner-dispatch.md)
-3. [Trust in two WIF pools](adr/0003-trust-in-two-wif-pools.md)
-4. [No self-references](adr/0004-no-self-references.md)
-5. [Vendor secrets as JSON in Secret Manager](adr/0005-vendor-secrets-json.md)
-6. [Checks stay in the kit](adr/0006-checks-stay-in-the-kit.md)
+**Decided by the owner:**
+
+- Comments on the pull request trigger both plan and apply.
+- Only the owner's comment gets a credential. There is no group.
+- The repos stay on the personal account. There is no organization and no backend.
+- The engine is the owner's own reusable workflows.
+- Agents never approve their own pull requests. The owner approves.
+- No agent or bot gets admin power or a cloud or vendor credential.
+- Terragrunt with OpenTofu is used in `iac-okta` only.
+- Plan, then approval of the exact commit, then apply, then merge.
+- On a pull request the owner opened, the owner's apply comment counts as the approval.
+
+**Proposed in this design, and approved with it:**
+
+- The command names.
+- The apply line carries the commit and the fingerprint, and nothing stores a plan record.
+- Accepting the risk of a commit pushed just before `/plan`.
+- Public plan text, with demo data only in public consumers.
+- The three-job split: gate, run, report.
+- Refusing fork pull requests.
+- A ruleset bypass for the repo admin.
+- Two pools, and bindings on `repository_id` and environment.
+- Two GitHub environments per target.
+- Vendor secrets as JSON in Secret Manager.
+- Tool versions from the consumer's `mise.toml`.
+- Inline logic with no self-references.
+- The release order, and the public modules in this repo.
+
+## To test at build time
+
+| Claim | Release |
+|---|---|
+| The token of a comment-triggered run names the commenter as `actor_id` | v0.2 |
+| A comment from an account with no write access starts a run, and the gate stops it | v0.1 |
+| The exact `job_workflow_ref` for a SHA-pinned call to a public reusable workflow | v0.2 |
+| The `attribute.target` mapping and a binding on it work as written | v0.2 |
+| The repo admin can bypass the approval rule on a personal repo, and the agent App cannot | v0.1 |
+| Equal code and state give equal fingerprints across jobs | v0.1 |
+| `tofu apply tfplan` refuses a plan made before the state changed | v0.1 |
+| Terragrunt Stacks units plan and apply with saved plans | v0.3 |
+| The Terragrunt and OpenTofu version pair to pin | v0.3 |
+| Both pool conditions accept the right token and refuse the wrong ones | v0.2 |
+| Renovate bumps a SHA-pinned reusable workflow from its version comment | v0.2 |
+
+## Left to the builder
+
+- How the plan text reaches the report job. A job output that holds a masked value is dropped ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)).
+- The API calls behind the `mergeable` and `undiverged` rules.
+- How a long plan is cut to fit one comment.
+- Concurrency groups. One apply runs per target at a time, and a new plan cancels a running one.
+- Job timeouts.
+- The trust module's variable names.
+- The fixture roots' contents.
 
 ## Not doing
 
-- OpenTaco, Atlantis or any orchestrator, GitHub App or web UI.
-- Apply on the PR, comment commands, commit statuses and PR-level locks.
-- A checks workflow; the kit runs checks.
-- An OpenTofu module in this repo; iac-gcp owns GCP objects.
-- Composite actions or scripts fetched from this repo.
-- Plan artifacts, a plan bucket or plan encryption.
-- `pull_request_target`, `issue_comment` and GitHub secrets.
-- Tool runs, break-glass modes and `force-unlock` in CI; the owner unlocks locally.
-- A canary repo, multi-target ordering and `queue: max`.
-- Terragrunt support until iac-okta adopts.
+- OpenTaco, Atlantis or any orchestrator.
+- A group, a team, an organization or a backend for the apply gate.
+- Apply after merge, label triggers and manual-dispatch triggers.
+- Locks across pull requests, and auto-merge after apply.
+- Plan artifacts or a plan bucket.
+- A checks workflow.
+- GitHub secrets.
 
-## Build sequence
-
-One PR is active at a time. **Gate** marks a PR holding only gate files: workflows, the kit config, pins and protected paths.
-
-0. **Owner, by hand:** create the private GitHub repo; set Actions access for the owner's repos; install Renovate.
-1. **Docs:** this design and the ADRs.
-2. **Gate: tooling.** `AGENTS.md` with the `CLAUDE.md` symlink, `.agent-safeguards.toml`, `mise.toml`, `zizmor.yml`, `renovate.json` and `agentic.yml`.
-3. **Fixture:** `tests/fixture/` roots and the fake secret payload. Not a gate file.
-4. **Gate: `plan.yml` and `selftest.yml`** with the plan and secret-export tests.
-5. **Gate: `apply.yml`** and the apply test in `selftest.yml`.
-6. **Docs:** README consumer guide and `CHANGELOG.md`. The owner tags `v0.1.0`.
-7. **Consumers, in their repos:** iac-gcp adds pools and iac-atlas's entry; iac-atlas adds `iac.yml` (its build step 9). H1, H2 and H4 are checked there.
-8. **v1.0.0** after iac-atlas and iac-gcp each run a plan, an apply and a drift run.
-
-TL;DR: two reusable workflows plan on PRs and apply a fingerprinted saved plan when the owner dispatches it on `main`. GCP, through two WIF pools in iac-gcp, gives tokens only to runs the owner started. It replaces October's OpenTaco and comment gate at $0.
+TL;DR: two reusable workflows plan and apply from the owner's pull request comments. Google gives a credential only to the owner's comment-triggered run of the pinned workflow. The apply comment names the commit and the plan fingerprint. Apply also needs the owner's approval of that commit. The first release needs no cloud account.
