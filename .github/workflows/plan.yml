@@ -1,0 +1,240 @@
+name: plan
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: The name used in comments and environments
+        type: string
+        required: true
+      root:
+        description: The directory to run in
+        type: string
+        required: true
+    outputs:
+      outcome:
+        description: changes, clean, refused or skipped; empty when the plan failed
+        value: >-
+          ${{ jobs.gate.outputs.refusal != '' && 'refused' ||
+          jobs.gate.outputs.proceed == 'false' && 'skipped' ||
+          jobs.run.outputs.outcome }}
+      fingerprint:
+        description: 16 hex characters that name the planned changes
+        value: ${{ jobs.run.outputs.fingerprint }}
+
+permissions: {}
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # read the pull request's head commit
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+      commit: ${{ steps.gate.outputs.commit }}
+      pull: ${{ steps.gate.outputs.pull }}
+      refusal: ${{ steps.gate.outputs.refusal }}
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          COMMENT: ${{ github.event.comment.body }}
+          COMMENTER: ${{ github.event.comment.user.id }}
+          OWNER: ${{ github.event.repository.owner.id }}
+          PULL: ${{ github.event.issue.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          decide() {
+            {
+              echo "proceed=$1"
+              echo "commit=$2"
+              # No commit, no pull: an ignored comment must not join the owner's concurrency group.
+              echo "pull=${2:+$PULL}"
+              echo "refusal=$3"
+            } >>"$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          case $GITHUB_EVENT_NAME in
+            issue_comment) ;;
+            schedule | push) decide true "$GITHUB_SHA" "" ;;
+            pull_request) decide true "$HEAD" "" ;;
+            *)
+              echo "::error::plan.yml does not run on $GITHUB_EVENT_NAME"
+              exit 1
+              ;;
+          esac
+
+          [[ -n $COMMENTER && -n $OWNER && $COMMENTER == "$OWNER" ]] || decide false "" ""
+
+          # read takes the first line only; IFS drops a Windows line ending.
+          IFS=$' \t\r' read -ra words <<<"$COMMENT"
+          [[ ${words[0]-} == /plan ]] || decide false "" ""
+          [[ ${#words[@]} == 1 || ${words[1]} == "$TARGET" ]] || decide false "" ""
+
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL")
+          commit=$(jq -r .head.sha <<<"$pr")
+          ((${#words[@]} <= 2)) || decide false "$commit" command
+          jq -e '.head.repo != null and .head.repo.id == .base.repo.id' <<<"$pr" >/dev/null ||
+            decide false "$commit" same-repo
+          decide true "$commit" ""
+
+  run:
+    name: run
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: ${{ inputs.target }}-plan
+    # On the job, so a stranger's comment cannot cancel a running plan.
+    concurrency:
+      group: plan-${{ inputs.target }}-${{ needs.gate.outputs.pull || github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read # check out the planned commit
+      id-token: write # token for the plan identity
+    outputs:
+      outcome: ${{ steps.plan.outputs.outcome }}
+      fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
+      add: ${{ steps.text.outputs.add }}
+      change: ${{ steps.text.outputs.change }}
+      destroy: ${{ steps.text.outputs.destroy }}
+      text: ${{ steps.text.outputs.text }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.root }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.6
+          cache: false
+          working_directory: ${{ inputs.root }}
+      - id: plan
+        run: |
+          set -euo pipefail
+
+          tofu init -input=false -lockfile=readonly
+
+          code=0
+          tofu plan -input=false -lock=false -detailed-exitcode -out="$RUNNER_TEMP/tfplan" || code=$?
+          case $code in
+            0) echo "outcome=clean" >>"$GITHUB_OUTPUT" ;;
+            2) echo "outcome=changes" >>"$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+      - id: fingerprint
+        run: |
+          set -euo pipefail
+
+          sum=$(tofu show -json "$RUNNER_TEMP/tfplan" |
+            jq -cS '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+                     | {address, change}] | sort_by(.address)' |
+            sha256sum)
+          echo "fingerprint=${sum:0:16}" >>"$GITHUB_OUTPUT"
+      - id: text
+        run: |
+          set -euo pipefail
+
+          tofu show -json "$RUNNER_TEMP/tfplan" |
+            jq -r '[.resource_changes[]?.change.actions]
+                   | "add=\(map(select(index("create"))) | length)",
+                     "change=\(map(select(index("update"))) | length)",
+                     "destroy=\(map(select(index("delete"))) | length)"' >>"$GITHUB_OUTPUT"
+
+          full="$RUNNER_TEMP/plan.txt"
+          tofu show -no-color "$RUNNER_TEMP/tfplan" >"$full"
+          limit=60000 # a comment holds 65,536 characters
+          # iconv -c drops the character the cut splits, and may report that as a failure.
+          text=$(head -c "$limit" "$full" | { iconv -c -f UTF-8 -t UTF-8 || true; })
+          (($(wc -c <"$full") <= limit)) || text+=$'\nThe plan text is cut here. The run log holds the full plan.'
+
+          # The plan text is untrusted, so it must not be able to end its own output.
+          delimiter=$(openssl rand -hex 16)
+          printf 'text<<%s\n%s\n%s\n' "$delimiter" "$text" "$delimiter" >>"$GITHUB_OUTPUT"
+      - id: drift
+        env:
+          TARGET: ${{ inputs.target }}
+          OUTCOME: ${{ steps.plan.outputs.outcome }}
+        run: |
+          set -euo pipefail
+
+          if [[ $GITHUB_EVENT_NAME == schedule && $OUTCOME == changes ]]; then
+            echo "::error::Drift: $TARGET has changes"
+            exit 1
+          fi
+
+  report:
+    name: report
+    needs: [gate, run]
+    if: >-
+      always() && github.event_name == 'issue_comment' &&
+      (needs.gate.outputs.proceed == 'true' || needs.gate.outputs.refusal != '')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # post the reply
+    steps:
+      - id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          COMMIT: ${{ needs.gate.outputs.commit }}
+          PULL: ${{ needs.gate.outputs.pull }}
+          REFUSAL: ${{ needs.gate.outputs.refusal }}
+          RESULT: ${{ needs.run.result }}
+          # Pull request code runs in the run job, so none of its outputs is trusted.
+          OUTCOME: ${{ needs.run.outputs.outcome }}
+          FINGERPRINT: ${{ needs.run.outputs.fingerprint }}
+          ADD: ${{ needs.run.outputs.add }}
+          CHANGE: ${{ needs.run.outputs.change }}
+          DESTROY: ${{ needs.run.outputs.destroy }}
+          TEXT: ${{ needs.run.outputs.text }}
+        run: |
+          set -euo pipefail
+
+          title="$TARGET @ ${COMMIT:0:7}"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          if [[ -n $REFUSAL ]]; then
+            case $REFUSAL in
+              command) fix="Comment \`/plan\` or \`/plan $TARGET\`, with nothing after it." ;;
+              same-repo) fix="Push the branch to this repository; a fork is not planned." ;;
+            esac
+            body="Plan refused: $title"$'\n'"Rule not met: $REFUSAL. $fix"
+          elif [[ $RESULT == cancelled ]]; then
+            body="Plan cancelled: $title"$'\n'"A newer \`/plan\` replaced it, or the run was stopped. See [the run]($run_url)."
+          elif [[ $RESULT != success ]]; then
+            body="Plan failed: $title"$'\n'"The run job ended with $RESULT. See [the run]($run_url)."
+          else
+            body="Plan: $title"
+
+            if [[ $ADD,$CHANGE,$DESTROY =~ ^[0-9]+,[0-9]+,[0-9]+$ ]]; then
+              body+=$'\n'"$ADD to add, $CHANGE to change, $DESTROY to destroy."
+            fi
+
+            if [[ -z $TEXT ]]; then
+              body+=$'\n\n'"The plan text was withheld, because it may hold a secret. See [the run]($run_url)."
+            else
+              fence='```'
+              while [[ $TEXT == *"$fence"* ]]; do fence+='`'; done
+              body+=$'\n\n<details><summary>Plan text</summary>\n\n'
+              body+="${fence}text"$'\n'"$TEXT"$'\n'"$fence"$'\n\n</details>'
+            fi
+
+            if [[ $OUTCOME == changes && $FINGERPRINT =~ ^[0-9a-f]{16}$ ]]; then
+              body+=$'\n\nTo apply this exact plan, comment:\n\n```\n'
+              body+="/apply $TARGET $COMMIT $FINGERPRINT"$'\n```'
+            fi
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PULL/comments" -f body="$body" >/dev/null

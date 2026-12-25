@@ -1,0 +1,61 @@
+name: selftest
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  # A fork gets no id-token, so its pull requests are skipped.
+  plan-a:
+    name: plan-a
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the planned commit
+      id-token: write # token for the plan identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-a
+      root: tests/fixture/alpha
+
+  plan-b:
+    name: plan-b
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the planned commit
+      id-token: write # token for the plan identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-b
+      root: tests/fixture/alpha
+
+  verdict:
+    name: verdict
+    needs: [plan-a, plan-b]
+    # A failed plan must fail this job, because a skipped check counts as passing.
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    concurrency:
+      group: selftest-verdict-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - env:
+          A_OUTCOME: ${{ needs.plan-a.outputs.outcome }}
+          A_FINGERPRINT: ${{ needs.plan-a.outputs.fingerprint }}
+          B_OUTCOME: ${{ needs.plan-b.outputs.outcome }}
+          B_FINGERPRINT: ${{ needs.plan-b.outputs.fingerprint }}
+        run: |
+          set -euo pipefail
+
+          echo "plan-a: $A_OUTCOME $A_FINGERPRINT"
+          echo "plan-b: $B_OUTCOME $B_FINGERPRINT"
+          [[ $A_OUTCOME == changes && $B_OUTCOME == changes ]]
+          [[ -n $A_FINGERPRINT && $A_FINGERPRINT == "$B_FINGERPRINT" ]]
