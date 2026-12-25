@@ -40,9 +40,13 @@ One person is the only approver and the only applier. That limit is accepted for
 
 **The fingerprint covers resource changes only.** An import-only, move-only or output-only difference does not change it. A plan that only imports shows `0 to add, 0 to change, 0 to destroy`.
 
+**A fingerprint can confirm a guessed secret.** It is a hash of the changes, sensitive values included. Someone who knows the rest of the change can test guesses for a weak secret offline.
+
 **The gate checks once.** An apply that waits in the queue does not check the approval again. Nor does it recheck the head, the pull request's state or the base branch. It does plan again and compare the fingerprint.
 
-**A re-run repeats the owner's command.** Anyone with write access can [re-run a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), and it keeps the original actor. A re-run of failed jobs can skip the gate. The fingerprint is still compared.
+**A re-run repeats the owner's command.** Anyone with write access can [re-run a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), and it keeps the original actor. A re-run of failed jobs can skip the gate. On apply, the fingerprint is still compared.
+
+**A re-run of `/plan` can plan a commit the owner never read.** The gate takes the pull request's newest commit each time. v0.1 exposes no credential this way. Settle it before v0.2 adds one, and give no agent write access to **Actions**.
 
 **`push` and `pull_request` callers skip the comment checks.** The gate then checks no commenter and no approval. Only the self-test calls the workflows that way.
 
