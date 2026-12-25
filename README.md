@@ -159,7 +159,7 @@ This repo's own caller is [`iac.yml`](.github/workflows/iac.yml).
 
 - Start the comment with the command, in lowercase. Only the first line is read.
 - Write a new comment. An edited comment starts no run.
-- A result reply starts with a circle: 🟢 applied, 🔴 refused, 🟡 check the run, ⚪ nothing applied.
+- A result reply starts with a circle: 🟢 applied, 🔴 refused or failed, 🟡 stopped or cancelled.
 - In the plan text, added lines show green and removed lines red. The run log has the plan unchanged.
 - An eyes reaction on your comment means a job recognised it. The reply follows the run.
 - No reaction after a minute? Check the run in the **Actions** tab, then see [No reply](#no-reply).
@@ -204,7 +204,7 @@ If a newer `/plan` replaced it, wait for that reply. If not, comment `/plan` aga
 Plan failed:
 
 ```text
-🟡 Plan failed: <target> @ <commit>
+🔴 Plan failed: <target> @ <commit>
 The run job ended with failure. See [the run](<url>).
 ```
 
@@ -246,7 +246,7 @@ Merge this pull request now.
 Apply stopped, because the changes no longer match what you reviewed:
 
 ```text
-⚪ Apply stopped: <target> @ <commit>
+🟡 Apply stopped: <target> @ <commit>
 Nothing applied: the plan changed since your review.
 <n> to add, <n> to change, <n> to destroy.
 
@@ -262,7 +262,7 @@ Read the new plan. To accept it, comment the new apply line.
 Apply failed:
 
 ```text
-🟡 Apply failed: <target> @ <commit>
+🔴 Apply failed: <target> @ <commit>
 Changes may be partly applied. Check [the run](<url>), then `/plan`.
 ```
 
