@@ -204,3 +204,5 @@ jobs:
           [[ $TOFU == "changes changes applied stale" && $TERRAFORM == "$TOFU" ]]
           [[ -n $TOFU_A && $TOFU_A == "$TOFU_B" ]]
           [[ -n $TERRAFORM_A && $TERRAFORM_A == "$TERRAFORM_B" ]]
+          # Only Terraform's terraform_data has a store field, so equal values mean one tool ran twice.
+          [[ $TERRAFORM_A != "$TOFU_A" ]]
