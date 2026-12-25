@@ -321,6 +321,7 @@ Every live and self-test run uses the [test fixtures](../tests/fixture), which h
 | Each gate rule refuses, and odd API values never pass | `tests/test_plan.py`, `tests/test_apply.py`, offline | Passed |
 | `/plan` replies for each target | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed |
 | `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed, before the replies were reworded and the reaction was added |
+| `/plan` and `/apply` comments work with each tool: `alpha` on OpenTofu, `beta` on Terraform | Live, for https://github.com/kinskiwu/iac-shared-workflows/issues/26 | Not tested |
 | A command gets an eyes reaction | Live for `/plan`, on https://github.com/kinskiwu/iac-shared-workflows/pull/17 | Passed |
 | A stranger's comment on the public repo is ignored | A comment from a second account | Not tested. The repo must be public first |
 | The repo admin can bypass the approval rule, and an agent App cannot | A ruleset on `main` | Not tested. No ruleset exists |
