@@ -29,8 +29,8 @@ Each risk therefore has its own control:
 
 | State | What it covers |
 |---|---|
-| Built, and run live | `/plan` and `/apply` with OpenTofu, on this repo's test fixtures, which use built-in resources and local state |
-| Built, not run live | Terraform, the drift check, the fork refusal, a stranger's comment, and queued applies |
+| Built, and run live | `/plan` and `/apply` with both tools, on this repo's test fixtures, which use built-in resources and local state |
+| Built, not run live | The drift check, the fork refusal, a stranger's comment, and queued applies |
 | Never tried | A provider from a registry, and a remote state backend with a lock |
 | Planned | Google Cloud sign-in in v0.2, and Terragrunt in v0.3 |
 
@@ -321,8 +321,8 @@ Every live and self-test run uses the [test fixtures](../tests/fixture), which h
 | Each gate rule refuses, and odd API values never pass | `tests/test_plan.py`, `tests/test_apply.py`, offline | Passed |
 | `/plan` replies for each target | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed |
 | `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed, before the replies were reworded and the reaction was added |
-| `/plan` and `/apply` comments work with each tool: `alpha` on OpenTofu, `beta` on Terraform | Live, for https://github.com/kinskiwu/iac-shared-workflows/issues/26 | Not tested |
-| A command gets an eyes reaction | Live for `/plan`, on https://github.com/kinskiwu/iac-shared-workflows/pull/17 | Passed |
+| `/plan` and `/apply` comments work with each tool: `alpha` on OpenTofu, `beta` on Terraform | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 | Passed |
+| A command gets an eyes reaction | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 | Passed |
 | A stranger's comment on the public repo is ignored | A comment from a second account | Not tested. The repo must be public first |
 | The repo admin can bypass the approval rule, and an agent App cannot | A ruleset on `main` | Not tested. No ruleset exists |
 
