@@ -6,7 +6,7 @@
 | **Author and approver** | Kinski Wu |
 | **Approved** | 2026-12-24 |
 | **Code** | [`plan.yml`](../.github/workflows/plan.yml), [`apply.yml`](../.github/workflows/apply.yml), [`iac.yml`](../.github/workflows/iac.yml), [`selftest.yml`](../.github/workflows/selftest.yml) |
-| **Related** | [README](../README.md) for use, [threat model](threat-model.md) for every threat and control |
+| **Related** | [README](../README.md) and [setup](setup.md) for use, [threat model](threat-model.md) for every threat and control |
 
 ## Summary
 
@@ -146,7 +146,7 @@ This order leaves two gaps:
 
 ## How it works
 
-The workflow files declare the inputs and outputs. The README lists [the comments](../README.md#comments) and [what to do about each reply](../README.md#if-you-get-stuck).
+The workflow files declare the inputs and outputs. The README lists [the comments](../README.md#comments), and [troubleshooting](troubleshooting.md) covers the replies.
 
 ### Gate
 
