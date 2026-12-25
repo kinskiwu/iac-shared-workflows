@@ -272,7 +272,7 @@ class GateTest(unittest.TestCase):
 
 
 STUB_TOFU = """#!/bin/sh
-echo "$1" >>"$TOFU_CALLS"
+echo "$*" >>"$TOFU_CALLS"
 [ "$1" != plan ] || exit "$PLAN_EXIT"
 """
 
@@ -295,16 +295,20 @@ def apply(planned: str, plan_exit: int = 0) -> tuple[StepResult, list[str]]:
             "PLANNED": planned,
         }
         result = run_step(WORKFLOW, "run", "apply", env, {}, directory)
-        return result, calls.read_text().split()
+        return result, calls.read_text().replace(temporary, "$RUNNER_TEMP").splitlines()
 
 
 class RunTest(unittest.TestCase):
     def test_apply_runs_only_the_reviewed_plan(self) -> None:
+        reviewed = [
+            "apply -input=false $RUNNER_TEMP/tfplan",
+            "plan -input=false -detailed-exitcode",
+        ]
         cases = {
-            "reviewed plan": (FINGERPRINT, 0, 0, "applied", ["apply", "plan"]),
+            "reviewed plan": (FINGERPRINT, 0, 0, "applied", reviewed),
             "changed plan": ("0" * 16, 0, 0, "stale", []),
             "no fingerprint": ("", 0, 0, "stale", []),
-            "changes left": (FINGERPRINT, 2, 2, None, ["apply", "plan"]),
+            "changes left": (FINGERPRINT, 2, 2, None, reviewed),
         }
         for name, (planned, plan_exit, exit_code, outcome, ran) in cases.items():
             with self.subTest(name):
