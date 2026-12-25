@@ -88,10 +88,17 @@ class ToolInputTest(unittest.TestCase):
             with self.subTest(workflow):
                 reviewed = fingerprint(workflow, ["reviewed"])
 
-                self.assertEqual(reviewed, fingerprint(workflow, ["reviewed"]))
                 self.assertNotEqual(reviewed, fingerprint(workflow, ["changed"]))
                 self.assertNotEqual(reviewed, fingerprint(workflow, ["reviewed", "added"]))
                 self.assertEqual(fingerprint(workflow, []), WITHOUT_ACTIONS)
+
+        # Terraform lists one entry per trigger, in the order it planned them.
+        either_order = {
+            fingerprint(workflow, arguments)
+            for workflow in WORKFLOWS
+            for arguments in (["left", "right"], ["right", "left"])
+        }
+        self.assertEqual(len(either_order), 1)
 
 
 if __name__ == "__main__":
