@@ -14,7 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [alpha, beta]
+        include:
+          - { target: alpha, tool: tofu }
+          - { target: beta, tool: terraform }
     permissions:
       contents: read # check out the planned commit
       id-token: write # token for the plan identity
@@ -23,6 +25,7 @@ jobs:
     with:
       target: ${{ matrix.target }}
       root: tests/fixture/${{ matrix.target }}
+      tool: ${{ matrix.tool }}
 
   apply:
     name: apply
@@ -31,7 +34,9 @@ jobs:
       # One target's failure must not cancel the other target in the middle of an apply.
       fail-fast: false
       matrix:
-        target: [alpha, beta]
+        include:
+          - { target: alpha, tool: tofu }
+          - { target: beta, tool: terraform }
     permissions:
       contents: read # check out the reviewed commit
       id-token: write # token for the apply identity
@@ -40,3 +45,4 @@ jobs:
     with:
       target: ${{ matrix.target }}
       root: tests/fixture/${{ matrix.target }}
+      tool: ${{ matrix.tool }}
