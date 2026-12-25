@@ -105,7 +105,7 @@ To apply this exact plan, comment:
 
 ```text
 Apply refused: github @ 3f2a1c9
-Rule not met: approved. The owner has not approved commit 3f2a1c9.
+Not approved. Approve `3f2a1c9`, then comment the apply line again.
 ```
 
 ```text

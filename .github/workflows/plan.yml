@@ -210,10 +210,10 @@ jobs:
 
           if [[ -n $REFUSAL ]]; then
             case $REFUSAL in
-              command) fix="Comment \`/plan\` or \`/plan $TARGET\`, with nothing after it." ;;
-              same-repo) fix="Push the branch to this repository; a fork is not planned." ;;
+              command) fix="Extra words after the target. Comment \`/plan\` or \`/plan $TARGET\` only." ;;
+              same-repo) fix="Branch is in a fork. Push it to this repository." ;;
             esac
-            body="Plan refused: $title"$'\n'"Rule not met: $REFUSAL. $fix"
+            body="Plan refused: $title"$'\n'"$fix"
           elif [[ $RESULT == cancelled ]]; then
             body="Plan cancelled: $title"$'\n'"A newer \`/plan\` replaced it, or the run was stopped. See [the run]($run_url)."
           elif [[ $RESULT != success ]]; then

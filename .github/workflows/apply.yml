@@ -255,20 +255,20 @@ jobs:
 
           title="$TARGET @ ${COMMIT:0:7}"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          unfinished="Some changes may already have been made. See [the run]($run_url), then comment \`/plan\` to see what is left."
+          unfinished="Changes may be partly applied. Check [the run]($run_url), then \`/plan\`."
           counted=false
           [[ $ADD,$CHANGE,$DESTROY =~ ^[0-9]+,[0-9]+,[0-9]+$ ]] && counted=true
 
           if [[ -n $REFUSAL ]]; then
             case $REFUSAL in
-              command) fix="Comment the apply line from a \`/plan\` reply, unchanged." ;;
-              same-repo) fix="Push the branch to this repository; a fork is not applied." ;;
-              mergeable) fix="Reopen the pull request and comment the apply line again, or resolve its conflicts and comment \`/plan\` for a new apply line." ;;
-              undiverged) fix="Point the pull request at the default branch, update it, then comment \`/plan\`." ;;
-              head) fix="Comment \`/plan\` and use the apply line from its reply." ;;
-              approved) fix="The owner has not approved commit ${COMMIT:0:7}; approve it, then comment the apply line again." ;;
+              command) fix="Apply line incomplete or edited. Paste it unchanged from a \`/plan\` reply." ;;
+              same-repo) fix="Branch is in a fork. Push it to this repository." ;;
+              mergeable) fix="Not mergeable. If closed, reopen and retry. If conflicted, resolve and \`/plan\` again." ;;
+              undiverged) fix="Behind the default branch, or wrong base. Update it, then \`/plan\`." ;;
+              head) fix="A newer commit landed. Comment \`/plan\` again." ;;
+              approved) fix="Not approved. Approve \`${COMMIT:0:7}\`, then comment the apply line again." ;;
             esac
-            body="Apply refused: $title"$'\n'"Rule not met: $REFUSAL. $fix"
+            body="Apply refused: $title"$'\n'"$fix"
           elif [[ $RESULT == cancelled ]]; then
             body="Apply cancelled: $title"$'\n'"$unfinished"
           elif [[ $RESULT != success || ($OUTCOME != applied && $OUTCOME != stale) ]]; then
@@ -278,7 +278,7 @@ jobs:
             [[ $counted == true ]] && body+="$ADD added, $CHANGE changed, $DESTROY destroyed. "
             body+="A fresh plan shows no changes."$'\n'"Merge this pull request now."
           else
-            body="Apply stopped: $title"$'\n'"Nothing was applied. The plan changed since it was reviewed."
+            body="Apply stopped: $title"$'\n'"Nothing applied: the plan changed since your review."
             [[ $counted == true ]] && body+=$'\n'"$ADD to add, $CHANGE to change, $DESTROY to destroy."
 
             if [[ -z $TEXT ]]; then
