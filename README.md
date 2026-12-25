@@ -134,7 +134,7 @@ Add a [branch ruleset](https://docs.github.com/en/repositories/configuring-branc
          root: infra/${{ matrix.target }}
    ```
 
-   - Replace `<commit sha>` with the full 40-character SHA of the v0.1.0 commit. Until the tag exists, use the latest commit on `main`.
+   - Replace `<commit sha>` with the full 40-character SHA of the v0.1.0 commit.
    - `target` is the name in comments and environments. `root` is the folder to run in. A comment caller sets no other input.
    - Keep `fail-fast: false`. By default, one failed matrix job [cancels the others](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategyfail-fast), even in the middle of an apply.
    - Keep all three permissions on both jobs.
