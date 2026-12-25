@@ -7,7 +7,7 @@ You need:
 - a repo on a personal account, because the owner check never passes in an organization
 - GitHub Pro if the repo is private, for [environment branch limits](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
 
-A **target** is one folder of OpenTofu or Terraform code and the name you use for it in comments, such as `staging`.
+A **target** is one folder of OpenTofu or Terraform code. You give it a name to use in comments, such as `staging`.
 
 ## 1. Pin your tools
 
