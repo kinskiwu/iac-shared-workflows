@@ -202,7 +202,7 @@ jobs:
           sum=$("$TOOL" show -json "$RUNNER_TEMP/tfplan" |
             jq -cS '[(.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
                       | {address, change}),
-                     (.action_invocations[]? | {address, invocation: .})] | sort_by(.address)' |
+                     (.action_invocations[]? | {address, invocation: .})] | sort_by(.address, .invocation)' |
             sha256sum)
           echo "fingerprint=${sum:0:16}" >>"$GITHUB_OUTPUT"
       - id: text

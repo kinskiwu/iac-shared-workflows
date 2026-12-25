@@ -189,7 +189,7 @@ The fingerprint is the first 16 hex characters of a SHA-256. It covers the resou
 tofu show -json tfplan |
   jq -cS '[(.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
             | {address, change}),
-           (.action_invocations[]? | {address, invocation: .})] | sort_by(.address)' | sha256sum
+           (.action_invocations[]? | {address, invocation: .})] | sort_by(.address, .invocation)' | sha256sum
 ```
 
 ### Apply
@@ -355,7 +355,7 @@ Terraform 1.17.3 and OpenTofu 1.13.13 differ in three ways that matter here:
 
 - **Actions exist in Terraform only.** An [`action` block](https://developer.hashicorp.com/terraform/language/block/action) runs a provider's operation, such as a command, around a resource change. The plan's JSON lists it outside `resource_changes`, so the fingerprint reads `action_invocations` too. The counts in a reply leave actions out, but the plan text shows them.
 - **Lock files do not carry over.** A short provider name means [`registry.terraform.io`](https://developer.hashicorp.com/terraform/language/files/dependency-lock) in Terraform and [`registry.opentofu.org`](https://opentofu.org/docs/language/providers/requirements/) in OpenTofu. With a lock file from the other tool, the read-only `init` fails.
-- **Fingerprints do not carry over.** The two tools can record the same change differently. If a target switches tools after a review, apply stops and nothing is applied.
+- **Fingerprints may not carry over.** The two tools record some changes differently, so plan again after a target switches tools.
 
 ## Planned: Google Cloud access (v0.2)
 
