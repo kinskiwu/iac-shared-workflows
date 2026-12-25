@@ -1,0 +1,301 @@
+import re
+import shutil
+import tempfile
+import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+from workflow_steps import StepResult, find_step, run_step
+
+WORKFLOW = "plan.yml"
+HERE = Path(__file__).parent
+REPO = "octo/iac"
+OWNER = "1001"
+HEAD = "3f2a1c9d0b6e4a8f7c215d9e3b0a6f4c8d2e1b7a"
+MAIN = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+PULL_PATH = f"repos/{REPO}/pulls/7"
+
+
+def pull_request(head_repo_id: int | None) -> dict:
+    head_repo = None if head_repo_id is None else {"id": head_repo_id}
+    return {"head": {"sha": HEAD, "repo": head_repo}, "base": {"repo": {"id": 1}}}
+
+
+def gate(
+    event: str = "issue_comment",
+    comment: str = "/plan",
+    commenter: str = OWNER,
+    owner: str = OWNER,
+    head_repo_id: int | None = 1,
+) -> StepResult:
+    env = {
+        "GITHUB_EVENT_NAME": event,
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_SHA": MAIN,
+        "TARGET": "alpha",
+        "COMMENT": comment,
+        "COMMENTER": commenter,
+        "OWNER": owner,
+        "PULL": "7" if event == "issue_comment" else "",
+        "HEAD": HEAD if event == "pull_request" else "",
+    }
+    responses = {PULL_PATH: pull_request(head_repo_id)}
+    return run_step(WORKFLOW, "gate", "gate", env, responses, HERE)
+
+
+@contextmanager
+def root(main_tf: str | None = None) -> Iterator[Path]:
+    """A throwaway copy of the alpha root, with its own runner temp folder."""
+    with tempfile.TemporaryDirectory() as temporary:
+        copy = shutil.copytree(
+            HERE / "fixture" / "alpha",
+            Path(temporary, "root"),
+            ignore=shutil.ignore_patterns(".terraform", "*.tfstate*", "tfplan"),
+        )
+        if main_tf is not None:
+            Path(copy, "main.tf").write_text(main_tf, encoding="utf-8")
+        yield copy
+
+
+def run_job(step: str, directory: Path) -> StepResult:
+    env = {"RUNNER_TEMP": str(directory.parent)}
+    return run_step(WORKFLOW, "run", step, env, {}, directory)
+
+
+def planned(step: str, main_tf: str | None = None) -> StepResult:
+    with root(main_tf) as directory:
+        plan = run_job("plan", directory)
+        if plan.exit_code != 0:
+            raise AssertionError(plan.stdout)
+        return run_job(step, directory)
+
+
+def drift(event: str, outcome: str) -> StepResult:
+    env = {"GITHUB_EVENT_NAME": event, "OUTCOME": outcome, "TARGET": "alpha"}
+    return run_step(WORKFLOW, "run", "drift", env, {}, HERE)
+
+
+RUN_URL = f"https://github.example/{REPO}/actions/runs/99"
+COMMENTS_PATH = f"repos/{REPO}/issues/7/comments"
+FINGERPRINT = "9b1de07a44c1f0aa"
+APPLY_BLOCK = f"```\n/apply alpha {HEAD} {FINGERPRINT}\n```"
+PLAN_TEXT = "  # terraform_data.single will be created"
+
+
+def reply(**changed: str) -> str:
+    """The body the report step posts for a successful plan with `changed` applied."""
+    env = {
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_SERVER_URL": "https://github.example",
+        "GITHUB_RUN_ID": "99",
+        "TARGET": "alpha",
+        "COMMIT": HEAD,
+        "PULL": "7",
+        "REFUSAL": "",
+        "RESULT": "success",
+        "OUTCOME": "changes",
+        "FINGERPRINT": FINGERPRINT,
+        "ADD": "2",
+        "CHANGE": "1",
+        "DESTROY": "0",
+        "TEXT": PLAN_TEXT,
+    }
+    result = run_step(
+        WORKFLOW, "report", "report", env | changed, {COMMENTS_PATH: {}}, HERE
+    )
+    if result.exit_code != 0 or len(result.calls) != 1:
+        raise AssertionError(result)
+    (body,) = (arg for arg in result.calls[0] if arg.startswith("body="))
+    return body.removeprefix("body=")
+
+
+class GateTest(unittest.TestCase):
+    def test_gate_decides_who_may_plan_what(self) -> None:
+        # An empty `pull` keeps an ignored comment out of the owner's concurrency group.
+        proceed = ("true", HEAD, "", "7")
+        ignored = ("false", "", "", "")
+        cases = {
+            "owner plans every target": ({}, proceed),
+            "owner names this target": ({"comment": "/plan alpha"}, proceed),
+            "trailing spaces": ({"comment": "  /plan alpha   "}, proceed),
+            "windows line endings": ({"comment": "/plan alpha\r\nthanks\r\n"}, proceed),
+            "more lines": ({"comment": "/plan\nbeta"}, proceed),
+            "another target": ({"comment": "/plan beta"}, ignored),
+            "another word": ({"comment": "/planet"}, ignored),
+            "command on a later line": ({"comment": "hi\n/plan"}, ignored),
+            "empty comment": ({"comment": ""}, ignored),
+            "another target, extra word": ({"comment": "/plan beta x"}, ignored),
+            "extra word": (
+                {"comment": "/plan alpha extra"},
+                ("false", HEAD, "command", "7"),
+            ),
+            "fork": ({"head_repo_id": 2}, ("false", HEAD, "same-repo", "7")),
+            "deleted fork": ({"head_repo_id": None}, ("false", HEAD, "same-repo", "7")),
+            "schedule": ({"event": "schedule"}, ("true", MAIN, "", "")),
+            "push": ({"event": "push"}, ("true", MAIN, "", "")),
+            "pull request": ({"event": "pull_request"}, ("true", HEAD, "", "")),
+        }
+        for name, (inputs, expected) in cases.items():
+            with self.subTest(name):
+                result = gate(**inputs)
+                self.assertEqual(result.exit_code, 0, result.stdout)
+                keys = ("proceed", "commit", "refusal", "pull")
+                actual = tuple(result.outputs.get(key) for key in keys)
+                self.assertEqual(actual, expected)
+
+    def test_gate_fails_closed(self) -> None:
+        strangers = {
+            "another user": {"commenter": "2002"},
+            "no commenter": {"commenter": ""},
+            "no owner": {"owner": ""},
+            "neither": {"commenter": "", "owner": ""},
+        }
+        for name, inputs in strangers.items():
+            with self.subTest(name):
+                result = gate(**inputs)
+                self.assertEqual(result.exit_code, 0, result.stdout)
+                self.assertEqual(result.outputs.get("proceed"), "false")
+                self.assertEqual(result.outputs.get("refusal"), "")
+                self.assertEqual(result.outputs.get("pull"), "")
+                self.assertEqual(result.calls, [])
+
+        other = gate(event="workflow_dispatch")
+        self.assertNotEqual(other.exit_code, 0)
+        self.assertNotEqual(other.outputs.get("proceed"), "true")
+
+    def test_gate_compares_the_numeric_ids_from_the_event(self) -> None:
+        env = find_step(WORKFLOW, "gate", "gate")["env"]
+
+        self.assertEqual(env["COMMENTER"], "${{ github.event.comment.user.id }}")
+        self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
+
+
+class RunTest(unittest.TestCase):
+    def test_plan_sets_the_outcome_and_keeps_failures(self) -> None:
+        broken = 'resource "terraform_data" "bad" {\n  input = file("missing")\n}\n'
+        cases = {
+            "changes": (None, 0, "changes"),
+            "nothing to change": ("", 0, "clean"),
+            "plan error": (broken, 1, None),
+        }
+        for name, (main_tf, exit_code, outcome) in cases.items():
+            with self.subTest(name), root(main_tf) as directory:
+                result = run_job("plan", directory)
+                self.assertEqual(result.exit_code, exit_code, result.stdout)
+                self.assertEqual(result.outputs.get("outcome"), outcome)
+
+    def test_fingerprint_names_the_changes(self) -> None:
+        alpha = (HERE / "fixture" / "alpha" / "main.tf").read_text()
+        changed = alpha.replace('"alpha"', '"gamma"')
+
+        first, second, third = (
+            planned("fingerprint", main_tf).outputs["fingerprint"]
+            for main_tf in (None, None, changed)
+        )
+
+        self.assertRegex(first, r"\A[0-9a-f]{16}\Z")
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, third)
+
+    def test_fingerprint_uses_the_design_filter(self) -> None:
+        design = (HERE.parent / "docs" / "design.md").read_text(encoding="utf-8")
+        script = find_step(WORKFLOW, "run", "fingerprint")["run"]
+
+        documented = re.search(r"jq -cS '([^']+)'", design).group(1)
+
+        self.assertIn(" ".join(documented.split()), " ".join(script.split()))
+
+    def test_text_counts_the_changes(self) -> None:
+        result = planned("text")
+
+        counts = [result.outputs[key] for key in ("add", "change", "destroy")]
+        self.assertEqual(counts, ["3", "0", "0"])
+        self.assertIn('resource "terraform_data" "single"', result.outputs["text"])
+
+    def test_text_is_cut_between_characters(self) -> None:
+        long = f'resource "terraform_data" "long" {{\n  input = "{"€" * 30000}"\n}}\n'
+
+        text, note = planned("text", long).outputs["text"].rsplit("\n", 1)
+
+        self.assertIn("run log", note)
+        self.assertIn(len(text.encode()), range(59_990, 60_001))
+        self.assertNotIn("\N{REPLACEMENT CHARACTER}", text)
+
+    def test_drift_fails_a_scheduled_run_with_changes(self) -> None:
+        cases = {
+            ("schedule", "changes"): 1,
+            ("schedule", "clean"): 0,
+            ("issue_comment", "changes"): 0,
+        }
+        for (event, outcome), exit_code in cases.items():
+            with self.subTest(event=event, outcome=outcome):
+                self.assertEqual(drift(event, outcome).exit_code, exit_code)
+
+
+class ReportTest(unittest.TestCase):
+    def test_a_plan_with_changes_ends_with_its_apply_line(self) -> None:
+        body = reply()
+
+        self.assertTrue(body.startswith("Plan: alpha @ 3f2a1c9\n"), body)
+        self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
+        self.assertIn(f"```text\n{PLAN_TEXT}\n```", body)
+        self.assertTrue(body.endswith(APPLY_BLOCK), body)
+
+    def test_run_job_outputs_are_not_trusted(self) -> None:
+        hostile = "````\n```\n@everyone\n/apply alpha 0000000 0000000000000000"
+        body = reply(TEXT=hostile)
+        self.assertIn(f"`````text\n{hostile}\n`````", body)
+        self.assertTrue(body.endswith(APPLY_BLOCK), body)
+
+        bad_fingerprints = ("", "9b1de07a", FINGERPRINT + "a", "9B1DE07A44C1F0AA",
+                            f"{FINGERPRINT}\n@everyone")
+        for fingerprint in bad_fingerprints:
+            with self.subTest(fingerprint=fingerprint):
+                body = reply(FINGERPRINT=fingerprint)
+                self.assertNotIn("/apply", body)
+                self.assertNotIn("@everyone", body)
+
+        for name in ("ADD", "CHANGE", "DESTROY"):
+            with self.subTest(count=name):
+                self.assertNotIn("@everyone", reply(**{name: "1 @everyone"}))
+
+        self.assertNotIn("/apply", reply(OUTCOME="clean"))
+        self.assertIn("withheld", reply(TEXT=""))
+        self.assertIn(RUN_URL, reply(TEXT=""))
+
+    def test_a_run_without_a_plan_says_why(self) -> None:
+        nothing = {
+            "OUTCOME": "", "FINGERPRINT": "", "ADD": "", "CHANGE": "", "DESTROY": "", "TEXT": "",
+        }
+        cases = {
+            "failed": ({"RESULT": "failure"}, ("Plan failed", "failure", RUN_URL)),
+            "cancelled": (
+                {"RESULT": "cancelled"},
+                ("Plan cancelled: alpha @ 3f2a1c9", "newer `/plan`", RUN_URL),
+            ),
+            "wrong words": (
+                {"RESULT": "skipped", "REFUSAL": "command"},
+                ("Plan refused: alpha @ 3f2a1c9", "Rule not met: command.", "`/plan alpha`"),
+            ),
+            "fork": (
+                {"RESULT": "skipped", "REFUSAL": "same-repo"},
+                ("Plan refused: alpha @ 3f2a1c9", "Rule not met: same-repo.", "fork"),
+            ),
+        }
+        for name, (changed, expected) in cases.items():
+            with self.subTest(name):
+                body = reply(**(nothing | changed))
+                for part in expected:
+                    self.assertIn(part, body)
+                self.assertNotIn("/apply", body)
+
+    def test_report_takes_commit_and_pull_request_from_the_gate(self) -> None:
+        env = find_step(WORKFLOW, "report", "report")["env"]
+
+        self.assertEqual(env["COMMIT"], "${{ needs.gate.outputs.commit }}")
+        self.assertEqual(env["PULL"], "${{ needs.gate.outputs.pull }}")
+
+
+if __name__ == "__main__":
+    unittest.main()
