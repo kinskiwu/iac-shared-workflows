@@ -39,13 +39,18 @@ Whoever can change that branch controls the workflow. Add a [ruleset](https://do
 
 - requires a pull request with one approval
 - dismisses stale approvals when new commits are pushed
-- lets the repository admin role bypass it, so you can merge your own pull requests
 
-I haven't tested that bypass yet.
+**Let your agents open the pull requests.** GitHub doesn't let you approve your own, so one you open can't merge under this rule.
 
 In each agent's [GitHub App permissions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app), leave out **Workflows**, so it can't edit workflow files. Don't give it write access to **Actions** either, so it can't re-run your commands.
 
 ## 4. Add the workflow
+
+If the workflows repository is private, first open it to your other repos. Only private repos of the same owner can then call it.
+
+1. In the workflows repository, open **Settings > Actions > General**.
+2. Under **Access**, choose [**Accessible from repositories owned by** your user](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
+3. Select **Save**.
 
 Save this as `.github/workflows/iac.yml`. Replace `<commit sha>` with the full commit SHA of the [v0.1.0 tag](https://github.com/kinskiwu/iac-shared-workflows/tags). Then change the targets and folders to yours.
 
@@ -94,7 +99,7 @@ jobs:
       root: infra/${{ matrix.target }}
 ```
 
-Keep the three permissions as they are. `id-token` is there for the v0.2 cloud sign-in, and v0.1 never uses it.
+Keep the three permissions as they are. `id-token` is there for the v0.2 [Google Cloud sign-in](google-cloud.md), and v0.1 never uses it.
 
 Keep `issue_comment` as the only trigger. **On `push` or `pull_request`, nothing checks who asked or whether you approved.**
 
