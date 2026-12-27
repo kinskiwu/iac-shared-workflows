@@ -213,6 +213,8 @@ jq -n --arg id <app id> --arg installation <installation id> --rawfile key <key.
 
 **Expected result:** `gcloud` [reports a new version](https://docs.cloud.google.com/secret-manager/docs/add-secret-version) each time.
 
+**Delete both downloaded key files from your computer.** GitHub can issue a new key if you need one.
+
 **Point the provider at these variables.** The empty `app_auth` block makes the GitHub provider [read them](https://github.com/integrations/terraform-provider-github/blob/v6.13.0/docs/index.md).
 
 ```hcl
