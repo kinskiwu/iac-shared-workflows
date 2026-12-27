@@ -46,6 +46,8 @@ run "conditions" {
       for role, provider in google_iam_workload_identity_pool_provider.github :
       google_iam_workload_identity_pool.github[role].workload_identity_pool_id == "github-${role}" &&
       provider.workload_identity_pool_id == "github-${role}" &&
+      google_iam_workload_identity_pool.github[role].project == "example-project" &&
+      provider.project == "example-project" &&
       provider.workload_identity_pool_provider_id == "github" &&
       provider.oidc[0].issuer_uri == "https://token.actions.githubusercontent.com" &&
       provider.attribute_mapping == tomap({
@@ -155,7 +157,8 @@ run "bindings" {
       for account, binding in google_service_account_iam_binding.target :
       binding.role == "roles/iam.workloadIdentityUser" &&
       binding.service_account_id == google_service_account.target[account].name &&
-      google_service_account.target[account].account_id == account
+      google_service_account.target[account].account_id == account &&
+      google_service_account.target[account].project == "example-project"
     ])
     error_message = "A binding has the wrong role or sits on the wrong account."
   }
