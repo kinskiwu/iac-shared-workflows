@@ -191,7 +191,7 @@ jobs:
       run:
         working-directory: ${{ inputs.root }}
     steps:
-      # A re-run of this job alone skips the gate. No pull request code has run yet.
+      # A re-run of this job alone skips the gate, so refuse it before any pull request code runs.
       - id: attempt
         # The default directory does not exist before checkout.
         working-directory: ${{ github.workspace }}
@@ -252,6 +252,7 @@ jobs:
           jq -r --arg end "$delimiter" 'to_entries[] | "\(.key)<<\($end)\n\(.value)\n\($end)"' \
             <<<"$payload" >>"$GITHUB_ENV" 2>/dev/null || refuse "could not be exported"
       - id: plan
+        # Set per step: a vendor secret or mise.toml can override a job's env.
         env:
           TOOL: ${{ inputs.tool }}
         run: |
@@ -308,8 +309,7 @@ jobs:
           if (($(wc -c <"$full") <= limit)); then
             text=$(<"$full")
           else
-            # GitHub withholds an output only for a whole masked value, so no half line may stay.
-            # This also drops a character that the cut splits.
+            # A half line could hold part of a masked value, which GitHub would not withhold.
             text=$(head -c "$limit" "$full" | LC_ALL=C sed '$d')
             text+=${text:+$'\n'}'The plan text is cut here. The run log holds the full plan.'
           fi
