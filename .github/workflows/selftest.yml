@@ -60,7 +60,6 @@ jobs:
       root: tests/fixture/alpha
       fingerprint: "0000000000000000"
 
-  # The jobs above set no tool, so they also prove the default.
   plan-a-terraform:
     name: plan-a-terraform
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
@@ -112,9 +111,49 @@ jobs:
     uses: ./.github/workflows/apply.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
     with:
       target: selftest-terraform-stale
-      root: tests/fixture/alpha
+      root: tests/fixture/terraform-only
       tool: terraform
       fingerprint: "0000000000000000"
+
+  # Only Terraform can run this root, so success here and in apply-stale-terraform proves the input.
+  plan-terraform-only:
+    name: plan-terraform-only
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the planned commit
+      id-token: write # token for the plan identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-terraform-only
+      root: tests/fixture/terraform-only
+      tool: terraform
+
+  plan-import:
+    name: plan-import
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the planned commit
+      id-token: write # token for the plan identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-import
+      root: tests/fixture/imported
+
+  apply-import:
+    name: apply-import
+    needs: plan-import
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read # check out the reviewed commit
+      id-token: write # token for the apply identity
+      pull-requests: write # post the reply
+    uses: ./.github/workflows/apply.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    with:
+      target: selftest-import-apply
+      root: tests/fixture/imported
+      fingerprint: ${{ needs.plan-import.outputs.fingerprint }}
 
   # Proves that each tool itself refuses a plan made before the state changed.
   saved-plan:
@@ -171,6 +210,9 @@ jobs:
       - plan-b-terraform
       - apply-terraform
       - apply-stale-terraform
+      - plan-terraform-only
+      - plan-import
+      - apply-import
       - saved-plan
     # A failed job must fail this job, because a skipped check counts as passing.
     if: >-
@@ -195,14 +237,17 @@ jobs:
             ${{ needs.apply-terraform.outputs.outcome }} ${{ needs.apply-stale-terraform.outputs.outcome }}
           TERRAFORM_A: ${{ needs.plan-a-terraform.outputs.fingerprint }}
           TERRAFORM_B: ${{ needs.plan-b-terraform.outputs.fingerprint }}
+          OTHERS: >-
+            ${{ needs.plan-terraform-only.outputs.outcome }}
+            ${{ needs.plan-import.outputs.outcome }} ${{ needs.apply-import.outputs.outcome }}
         run: |
           set -euo pipefail
 
           echo "tofu: $TOFU, fingerprints $TOFU_A $TOFU_B"
           echo "terraform: $TERRAFORM, fingerprints $TERRAFORM_A $TERRAFORM_B"
+          echo "terraform only, import plan, import apply: $OTHERS"
           jq -e 'all(. == "success")' <<<"$RESULTS"
           [[ $TOFU == "changes changes applied stale" && $TERRAFORM == "$TOFU" ]]
+          [[ $OTHERS == "changes changes applied" ]]
           [[ -n $TOFU_A && $TOFU_A == "$TOFU_B" ]]
           [[ -n $TERRAFORM_A && $TERRAFORM_A == "$TERRAFORM_B" ]]
-          # Only Terraform's terraform_data has a store field, so equal values mean one tool ran twice.
-          [[ $TERRAFORM_A != "$TOFU_A" ]]
