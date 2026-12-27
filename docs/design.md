@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.1 is released. v0.2 is built and not released, and its Google sign-in has not run against real Google Cloud. Later releases are approved and not built |
+| **Status** | v0.1 is released. v0.2 is built and not released. Its Google sign-in and secret reading have not run against real Google Cloud. Later releases are approved and not built |
 | **Author and approver** | Kinski Wu |
 | **Approved** | 2026-12-24 |
 | **Code** | [`plan.yml`](../.github/workflows/plan.yml), [`apply.yml`](../.github/workflows/apply.yml), [`iac.yml`](../.github/workflows/iac.yml), [`selftest.yml`](../.github/workflows/selftest.yml) |
@@ -30,7 +30,7 @@ Each risk therefore has its own control:
 | State | What it covers |
 |---|---|
 | Built, and run live | `/plan` and `/apply` with both tools, on this repo's test fixtures, which use built-in resources and local state |
-| Built, not run live | The drift check, the fork refusal, a stranger's comment, queued applies, and Google Cloud sign-in with vendor secrets |
+| Built, not run live | The drift check, the fork refusal, a stranger's comment, queued applies, Google Cloud sign-in, and reading a real secret |
 | Never tried | A provider from a registry, and a remote state backend with a lock |
 | Planned | Terragrunt in v0.3 |
 
@@ -234,7 +234,7 @@ tofu show -json tfplan |
 
 The report job accepts only digits as counts, and only 16 hex characters as a fingerprint. It fences the plan text with more backticks than the text holds. The commit and the pull request number come from the gate, never from the run job.
 
-Plan text is cut at the last line end within 60,000 bytes, because a comment holds 65,536 characters. A half line could hold part of a masked value.
+Plan text over 60,000 bytes is cut, because a comment holds 65,536 characters. The last line within that limit is dropped, even if complete. A half line could hold part of a masked value.
 
 ### Concurrency and time limits
 
@@ -363,14 +363,14 @@ Every live and self-test run of a plan or apply uses the [test fixtures](../test
 | An agent App cannot merge without the owner's approval | A ruleset on `main` | Not tested. No ruleset exists |
 | The fingerprint names what changes, imports included | `tests/test_fingerprint.py`, offline. `selftest.yml`, jobs `plan-import` and `apply-import` | Passed |
 | A re-run of a comment command is refused | `tests/test_plan.py`, `tests/test_apply.py`, offline | Passed. Not run live |
-| Secret values are masked, and bad payloads export nothing | `tests/test_secret.py`, offline. `selftest.yml`, job `secret` | Passed, with a stub `gcloud` |
+| Secret values are masked, and bad payloads export nothing | `tests/test_secret.py`, offline. `selftest.yml`, job `secret` | Passed, with a stub `gcloud` and made-up values. A real runner masked them, and withheld an output that held one, or one line of the key |
 | The trust conditions and bindings are as written | `tests/test_gcp_trust.py`, with a mocked provider and both tools | Passed. Not run against Google |
 
 The self-test calls the workflows on `push` and `pull_request`, where the gate checks no commenter and no approval. Before each tag, the owner therefore runs `/plan` and `/apply` on a pull request here. Nothing enforces that step.
 
 ### Live tests
 
-**Google sign-in has not run against real Google Cloud.** These tests need a real project. The owner runs them in `iac-infra`, before v0.2.0 is tagged.
+**Neither Google sign-in nor reading a real secret has run.** These tests need a real project. The owner runs them in `iac-infra`, before v0.2.0 is tagged.
 
 | # | Test | Proves |
 |---|---|---|

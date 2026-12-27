@@ -38,7 +38,7 @@ One person is the only approver and the only applier. That limit is accepted for
 
 **Only a cloud's own trust rules limit the run job's token.** The job has `id-token: write`, so pull request code can request a token. The workflows sign in only when the caller sets `workload_identity_provider`. That sign-in has not run against real Google Cloud. If a cloud already trusts your repo's tokens, check that trust before you use these workflows.
 
-**A caller that signs in gives planned code the plan identity.** Pull request code run by `/plan` can use it, before any approval. That code can read every value in the plan secret. The credentials file in the checkout is one more way to the identity. Masking hides exact values and lines only. A value that is split, wrapped, hashed or re-encoded can still show.
+**A caller that signs in gives planned code the plan identity.** Pull request code run by `/plan` can use it, before any approval. That code can read every value in the plan secret. The credentials file in the checkout is one more way to the identity. Masking hides exact values and lines only. A line split off by a written `\n` is masked on its own only if it holds 8 characters or more. A value that is split, wrapped, hashed or re-encoded can still show.
 
 **The fingerprint covers only what changes.** It names each change's address and actions, the settings that change, imports, deletes and Terraform actions. A move-only or output-only difference does not change it. The counts leave out Terraform actions, so read the plan text.
 

@@ -2,7 +2,9 @@
 
 By the end, `/plan` signs in to Google Cloud and reads its vendor keys from Secret Manager.
 
-**This sign-in has not run against real Google Cloud. Treat every Google step here as untested.**
+**Neither this sign-in nor reading a real secret has run. Treat every Google step here as untested.**
+
+The masks did pass a real GitHub runner, with made-up values.
 
 ## Before you start
 
