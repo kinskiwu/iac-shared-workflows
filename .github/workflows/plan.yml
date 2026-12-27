@@ -184,15 +184,18 @@ jobs:
           jq -es 'length == 1 and (.[0] | type == "object" and length > 0 and
                     all(.[]; type == "string" and length > 0 and all(explode[]; . != 0)))' \
             <<<"$payload" >/dev/null 2>&1 || refuse "must hold one JSON object of non-empty strings"
-          jq -e 'keys | all(.[]; test("\\A[A-Za-z_][A-Za-z0-9_]*\\z") and
-                   (test("\\A((PATH|HOME|BASH_ENV|ENV|NODE_OPTIONS)\\z|LD_|RUNNER_|ACTIONS_|GOOGLE_|CLOUDSDK_)") | not))' \
+          jq -e 'def exportable: test("\\A[A-Za-z_][A-Za-z0-9_]*\\z");
+                 def reserved:
+                   test("\\A((PATH|HOME|BASH_ENV|ENV|NODE_OPTIONS)\\z|LD_|RUNNER_|ACTIONS_|GOOGLE_|CLOUDSDK_)");
+                 keys | all(.[]; exportable and (reserved | not))' \
             <<<"$payload" >/dev/null 2>&1 || refuse "holds a name that is not allowed"
 
           # A provider turns a key's `\n` into new lines, and can then log them one by one.
           # jsonencode writes `&`, `<` and `>` as `\u00XX`, so that form is masked too.
-          jq -r '.[] | ., (splits("\r|\n|\\\\r|\\\\n") | select(length >= 8))
-                 | ., (select(test("[&<>]")) | gsub("&"; "\\u0026") | gsub("<"; "\\u003c") | gsub(">"; "\\u003e"))
-                 | "::add-mask::" + (gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))' \
+          jq -r 'def long_lines: splits("\r|\n|\\\\r|\\\\n") | select(length >= 8);
+                 def jsonencoded: gsub("&"; "\\u0026") | gsub("<"; "\\u003c") | gsub(">"; "\\u003e");
+                 def add_mask: "::add-mask::" + (gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"));
+                 .[] | ., long_lines | ., (select(test("[&<>]")) | jsonencoded) | add_mask' \
             <<<"$payload" 2>/dev/null || refuse "could not be masked"
 
           delimiter=$(openssl rand -hex 16)
@@ -220,17 +223,27 @@ jobs:
           set -euo pipefail
 
           sum=$("$TOOL" show -json "$RUNNER_TEMP/tfplan" |
-            jq -cS '[(.resource_changes[]?
-                       | .change as {$actions, $before, $after, $after_unknown, $importing}
-                       | select(($actions != ["no-op"] and $actions != ["read"]) or $importing != null)
-                       | {address, actions: $actions, id: $before.id?, importing: $importing,
-                          settings: (if $after == null then (if $before.id? == null then $before else {} end) else
-                            [($before // {}, $after, $after_unknown // {}) | keys[]] | unique
-                            | map({key: ., value: (if $after_unknown[.] == true then {unknown: true}
-                                                   else {before: $before[.], after: $after[.], unknown: $after_unknown[.]} end)})
-                            | map(select(.value | .before != .after or ([.unknown | .. | select(. == true)] != [])))
-                            | from_entries end)}),
-                     (.action_invocations[]? | {address, invocation: .})] | sort' |
+            jq -cS '
+            def reviewed: (.actions != ["no-op"] and .actions != ["read"]) or .importing != null;
+            def holds_unknown: any(..; . == true);
+            def setting($key):
+              if .after_unknown[$key] == true then {unknown: true}
+              else {before: .before[$key], after: .after[$key], unknown: .after_unknown[$key]} end;
+            def changed_settings:
+              . as $change
+              | [(.before // {}, .after, .after_unknown // {}) | keys[]] | unique
+              | map(. as $key | {key: $key, value: ($change | setting($key))})
+              | map(select(.value | .before != .after or (.unknown | holds_unknown)))
+              | from_entries;
+            def settings:
+              if .after != null then changed_settings
+              elif .before.id? == null then .before
+              else {} end;
+            [(.resource_changes[]?
+               | select(.change | reviewed)
+               | {address, actions: .change.actions, id: .change.before.id?, importing: .change.importing,
+                  settings: (.change | settings)}),
+             (.action_invocations[]? | {address, invocation: .})] | sort' |
             sha256sum)
           echo "fingerprint=${sum:0:16}" >>"$GITHUB_OUTPUT"
       - id: text
