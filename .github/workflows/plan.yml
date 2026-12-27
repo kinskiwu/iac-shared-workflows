@@ -96,6 +96,8 @@ jobs:
 
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL")
           commit=$(jq -r .head.sha <<<"$pr")
+          # A re-run keeps the owner as its actor, but may read a commit they never saw.
+          [[ ${GITHUB_RUN_ATTEMPT-} == 1 ]] || decide false "$commit" rerun
           ((${#words[@]} <= 2)) || decide false "$commit" command
           jq -e '.head.repo != null and .head.repo.id == .base.repo.id' <<<"$pr" >/dev/null ||
             decide false "$commit" same-repo
@@ -127,6 +129,17 @@ jobs:
       run:
         working-directory: ${{ inputs.root }}
     steps:
+      # A re-run of this job alone skips the gate. No pull request code has run yet.
+      - id: attempt
+        # The default directory does not exist before checkout.
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+
+          if [[ $GITHUB_EVENT_NAME == issue_comment && ${GITHUB_RUN_ATTEMPT-} != 1 ]]; then
+            echo "::error::This is a re-run. Comment the command again."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.commit }}
@@ -241,6 +254,7 @@ jobs:
 
           if [[ -n $REFUSAL ]]; then
             case $REFUSAL in
+              rerun) fix="This is a re-run. Comment the command again." ;;
               command) fix="Extra words after the target. Comment \`/plan\` or \`/plan $TARGET\` only." ;;
               same-repo) fix="Branch is in a fork. Push it to this repository." ;;
             esac
