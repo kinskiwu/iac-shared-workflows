@@ -37,6 +37,7 @@ class StepResult:
     outputs: dict[str, str]
     calls: list[list[str]]
     stdout: str
+    stderr: str
 
 
 def load_workflow(workflow: str) -> dict:
@@ -116,6 +117,7 @@ def run_step(
             outputs=parse_outputs(output.read_text(encoding="utf-8")),
             calls=[json.loads(line) for line in calls.read_text().splitlines()],
             stdout=result.stdout,
+            stderr=result.stderr,
         )
 
 
