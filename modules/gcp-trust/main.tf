@@ -25,12 +25,10 @@ locals {
   condition_claims = ["repository_owner_id", "job_workflow_ref", "ref", "event_name", "actor_id", "run_attempt"]
 
   # Keyed by service account ID. The environments are the ones plan.yml and apply.yml name.
-  accounts = merge([
-    for target, config in var.targets : {
-      "${target}-plan"  = { role = "plan", claims = "${config.repository_id}:${target}-plan" }
-      "${target}-apply" = { role = "apply", claims = "${config.repository_id}:${target}" }
-    }
-  ]...)
+  accounts = merge(
+    { for target, config in var.targets : "${target}-plan" => { role = "plan", attribute = "${config.repository_id}:${target}-plan" } },
+    { for target, config in var.targets : "${target}-apply" => { role = "apply", attribute = "${config.repository_id}:${target}" } },
+  )
 }
 
 resource "google_iam_workload_identity_pool" "github" {
@@ -74,6 +72,6 @@ resource "google_service_account_iam_binding" "target" {
   service_account_id = google_service_account.target[each.key].name
   role               = "roles/iam.workloadIdentityUser"
   members = [
-    "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github[each.value.role].name}/attribute.target/${each.value.claims}",
+    "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github[each.value.role].name}/attribute.target/${each.value.attribute}",
   ]
 }
