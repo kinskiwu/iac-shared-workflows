@@ -100,14 +100,16 @@ There were two reasons to store nothing:
 - A saved plan [may hold secrets in cleartext](https://opentofu.org/docs/cli/commands/plan/), so it never leaves the job.
 - Any workflow in the repo could forge a stored record of the plan. The owner's comment carries the commit and the fingerprint instead.
 
-The fingerprint catches a live system, a state or an input that changed after the review. Another pull request's apply can be the cause. If it altered what this one would do, nothing is applied.
+The fingerprint catches a live system, a state or an input that changed after the review. Another pull request's apply can be the cause. If it altered a change this one would make, nothing is applied.
 
 **This is not proof against hostile code.** Pull request code runs in both jobs and can forge the plan text and the fingerprint. In the apply job, it runs before the comparison.
 
 The comparison also has costs:
 
-- **It covers resource changes and Terraform actions only.** A change that only imports, moves or edits outputs keeps the same fingerprint.
-- **It cannot show unknown values.** A value marked "known after apply" is compared as unknown.
+- **It covers only what changes.** A move or an output edit keeps the same fingerprint.
+- **It ignores a setting that is not changing.** A live change to such a setting does not stop an apply.
+- **A delete of an object with an `id` is named by that ID only.** A live change to its settings does not stop the delete.
+- **It cannot show unknown values.** A value marked "known after apply" is compared as unknown, without its old value.
 - **It needs a repeatable plan.** A resource that uses `plantimestamp()` gets a new fingerprint on every run, so it can never be applied.
 - **Every apply takes three plans:** one to review, one to compare and one to confirm.
 
@@ -183,13 +185,29 @@ The steps below name `tofu`. With `tool: terraform`, the same steps run `terrafo
 
 ### Fingerprint
 
-The fingerprint is the first 16 hex characters of a SHA-256. It covers the resource changes and the Terraform actions, sorted by address:
+The fingerprint is the first 16 hex characters of a SHA-256. It covers these, in a fixed order:
+
+- each change's address and actions
+- the settings that change
+- each import's ID or identity
+- each deleted object's ID, or all its settings if it has no `id`
+- the Terraform actions
+
+Unchanged settings stay out, because two sign-ins can read one differently. A GitHub repository's `etag` is an example.
 
 ```bash
 tofu show -json tfplan |
-  jq -cS '[(.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
-            | {address, change}),
-           (.action_invocations[]? | {address, invocation: .})] | sort_by(.address, .invocation)' | sha256sum
+  jq -cS '[(.resource_changes[]?
+             | .change as {$actions, $before, $after, $after_unknown, $importing}
+             | select(($actions != ["no-op"] and $actions != ["read"]) or $importing != null)
+             | {address, actions: $actions, id: $before.id?, importing: $importing,
+                settings: (if $after == null then (if $before.id? == null then $before else {} end) else
+                  [($before // {}, $after, $after_unknown // {}) | keys[]] | unique
+                  | map({key: ., value: (if $after_unknown[.] == true then {unknown: true}
+                                         else {before: $before[.], after: $after[.], unknown: $after_unknown[.]} end)})
+                  | map(select(.value | .before != .after or ([.unknown | .. | select(. == true)] != [])))
+                  | from_entries end)}),
+           (.action_invocations[]? | {address, invocation: .})] | sort' | sha256sum
 ```
 
 ### Apply

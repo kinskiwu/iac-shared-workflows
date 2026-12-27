@@ -168,6 +168,7 @@ jobs:
     outputs:
       outcome: ${{ steps.apply.outputs.outcome }}
       fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
+      import: ${{ steps.text.outputs.import }}
       add: ${{ steps.text.outputs.add }}
       change: ${{ steps.text.outputs.change }}
       destroy: ${{ steps.text.outputs.destroy }}
@@ -200,9 +201,17 @@ jobs:
           set -euo pipefail
 
           sum=$("$TOOL" show -json "$RUNNER_TEMP/tfplan" |
-            jq -cS '[(.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
-                      | {address, change}),
-                     (.action_invocations[]? | {address, invocation: .})] | sort_by(.address, .invocation)' |
+            jq -cS '[(.resource_changes[]?
+                       | .change as {$actions, $before, $after, $after_unknown, $importing}
+                       | select(($actions != ["no-op"] and $actions != ["read"]) or $importing != null)
+                       | {address, actions: $actions, id: $before.id?, importing: $importing,
+                          settings: (if $after == null then (if $before.id? == null then $before else {} end) else
+                            [($before // {}, $after, $after_unknown // {}) | keys[]] | unique
+                            | map({key: ., value: (if $after_unknown[.] == true then {unknown: true}
+                                                   else {before: $before[.], after: $after[.], unknown: $after_unknown[.]} end)})
+                            | map(select(.value | .before != .after or ([.unknown | .. | select(. == true)] != [])))
+                            | from_entries end)}),
+                     (.action_invocations[]? | {address, invocation: .})] | sort' |
             sha256sum)
           echo "fingerprint=${sum:0:16}" >>"$GITHUB_OUTPUT"
       - id: text
@@ -212,10 +221,11 @@ jobs:
           set -euo pipefail
 
           "$TOOL" show -json "$RUNNER_TEMP/tfplan" |
-            jq -r '[.resource_changes[]?.change.actions]
-                   | "add=\(map(select(index("create"))) | length)",
-                     "change=\(map(select(index("update"))) | length)",
-                     "destroy=\(map(select(index("delete"))) | length)"' >>"$GITHUB_OUTPUT"
+            jq -r '[.resource_changes[]?.change]
+                   | "import=\(map(select(.importing != null)) | length)",
+                     "add=\(map(select(.actions | index("create"))) | length)",
+                     "change=\(map(select(.actions | index("update"))) | length)",
+                     "destroy=\(map(select(.actions | index("delete"))) | length)"' >>"$GITHUB_OUTPUT"
 
           full="$RUNNER_TEMP/plan.txt"
           "$TOOL" show -no-color "$RUNNER_TEMP/tfplan" >"$full"
@@ -267,6 +277,7 @@ jobs:
           # Pull request code runs in the run job, so none of its outputs is trusted.
           OUTCOME: ${{ needs.run.outputs.outcome }}
           FINGERPRINT: ${{ needs.run.outputs.fingerprint }}
+          IMPORT: ${{ needs.run.outputs.import }}
           ADD: ${{ needs.run.outputs.add }}
           CHANGE: ${{ needs.run.outputs.change }}
           DESTROY: ${{ needs.run.outputs.destroy }}
@@ -278,7 +289,9 @@ jobs:
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           unfinished="Changes may be partly applied. Check [the run]($run_url), then \`/plan\`."
           counted=false
-          [[ $ADD,$CHANGE,$DESTROY =~ ^[0-9]+,[0-9]+,[0-9]+$ ]] && counted=true
+          [[ $IMPORT,$ADD,$CHANGE,$DESTROY =~ ^[0-9]+,[0-9]+,[0-9]+,[0-9]+$ ]] && counted=true
+          imported="" importing=""
+          [[ $IMPORT == 0 ]] || imported="$IMPORT imported, " importing="$IMPORT to import, "
 
           if [[ -n $REFUSAL ]]; then
             case $REFUSAL in
@@ -296,11 +309,11 @@ jobs:
             body="🔴 Apply failed: $title"$'\n'"$unfinished"
           elif [[ $OUTCOME == applied ]]; then
             body="🟢 Applied: $title"$'\n'
-            [[ $counted == true ]] && body+="$ADD added, $CHANGE changed, $DESTROY destroyed. "
+            [[ $counted == true ]] && body+="$imported$ADD added, $CHANGE changed, $DESTROY destroyed. "
             body+="A fresh plan shows no changes."$'\n'"Merge this pull request now."
           else
             body="🟡 Apply stopped: $title"$'\n'"Nothing applied: the plan changed since your review."
-            [[ $counted == true ]] && body+=$'\n'"$ADD to add, $CHANGE to change, $DESTROY to destroy."
+            [[ $counted == true ]] && body+=$'\n'"$importing$ADD to add, $CHANGE to change, $DESTROY to destroy."
 
             if [[ -z $TEXT ]]; then
               body+=$'\n\n'"The plan text was withheld, because it may hold a secret. See [the run]($run_url)."

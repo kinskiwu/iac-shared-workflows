@@ -7,10 +7,11 @@ from contextlib import contextmanager
 from itertools import product
 from pathlib import Path
 
-from workflow_steps import TOOLS, StepResult, find_step, run_step
+from workflow_steps import TOOLS, StepResult, find_step, load_workflow, run_on_plan, run_step
 
 WORKFLOW = "plan.yml"
 HERE = Path(__file__).parent
+IMPORTED = (HERE / "fixture" / "imported" / "main.tf").read_text(encoding="utf-8")
 REPO = "octo/iac"
 OWNER = "1001"
 HEAD = "3f2a1c9d0b6e4a8f7c215d9e3b0a6f4c8d2e1b7a"
@@ -100,6 +101,7 @@ def reply(**changed: str) -> str:
         "RESULT": "success",
         "OUTCOME": "changes",
         "FINGERPRINT": FINGERPRINT,
+        "IMPORT": "0",
         "ADD": "2",
         "CHANGE": "1",
         "DESTROY": "0",
@@ -234,10 +236,20 @@ class RunTest(unittest.TestCase):
             with self.subTest(tool):
                 result = planned("text", tool=tool)
 
-                counts = [result.outputs[key] for key in ("add", "change", "destroy")]
-                self.assertEqual(counts, ["3", "0", "0"])
+                keys = ("import", "add", "change", "destroy")
+                self.assertEqual([result.outputs[key] for key in keys], ["0", "3", "0", "0"])
                 self.assertIn('resource "terraform_data" "single"', result.outputs["text"])
                 self.assertIn(f"{product_name} will perform", result.outputs["text"])
+                self.assertEqual(planned("text", IMPORTED, tool).outputs["import"], "1")
+
+        # A delete needs state, so a stub prints the plan.
+        actions = (["create"], ["update"], ["delete"], ["delete", "create"])
+        changes = [{"change": {"actions": action}} for action in actions]
+        changes.append({"change": {"actions": ["no-op"], "importing": {"id": "a"}}})
+        for workflow in (WORKFLOW, "apply.yml"):
+            with self.subTest(workflow):
+                outputs = run_on_plan(workflow, "text", {"resource_changes": changes}).outputs
+                self.assertEqual([outputs[key] for key in keys], ["1", "2", "1", "2"])
 
     def test_text_is_cut_between_characters(self) -> None:
         long = f'resource "terraform_data" "long" {{\n  input = "{"€" * 30000}"\n}}\n'
@@ -264,9 +276,12 @@ class ReportTest(unittest.TestCase):
         body = reply()
 
         self.assertTrue(body.startswith("Plan: alpha @ 3f2a1c9\n"), body)
-        self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
+        self.assertIn("\n2 to add, 1 to change, 0 to destroy.", body)
         self.assertIn(f"```diff\n{PLAN_TEXT}\n```", body)
         self.assertTrue(body.endswith(APPLY_BLOCK), body)
+
+        imports = reply(IMPORT="105", ADD="0", CHANGE="0")
+        self.assertIn("\n105 to import, 0 to add, 0 to change, 0 to destroy.\n", imports)
 
     def test_plan_text_is_coloured_as_a_diff(self) -> None:
         text = "  # a.b must be replaced\n-/+ resource {\n      ~ x = 1\n      + y\n      - z\n  -/+ resource {\n  a - b"
@@ -287,9 +302,11 @@ class ReportTest(unittest.TestCase):
                 self.assertNotIn("/apply", body)
                 self.assertNotIn("@everyone", body)
 
-        for name in ("ADD", "CHANGE", "DESTROY"):
+        for name in ("IMPORT", "ADD", "CHANGE", "DESTROY"):
             with self.subTest(count=name):
-                self.assertNotIn("@everyone", reply(**{name: "1 @everyone"}))
+                body = reply(**{name: "1 @everyone"})
+                self.assertNotIn("@everyone", body)
+                self.assertNotIn("to destroy", body)
 
         self.assertNotIn("/apply", reply(OUTCOME="clean"))
         self.assertIn("withheld", reply(TEXT=""))
@@ -326,6 +343,9 @@ class ReportTest(unittest.TestCase):
 
         self.assertEqual(env["COMMIT"], "${{ needs.gate.outputs.commit }}")
         self.assertEqual(env["PULL"], "${{ needs.gate.outputs.pull }}")
+        self.assertEqual(env["IMPORT"], "${{ needs.run.outputs.import }}")
+        outputs = load_workflow(WORKFLOW)["jobs"]["run"]["outputs"]
+        self.assertEqual(outputs["import"], "${{ steps.text.outputs.import }}")
 
 
 if __name__ == "__main__":
