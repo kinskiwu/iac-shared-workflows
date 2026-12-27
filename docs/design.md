@@ -210,15 +210,15 @@ Unchanged settings stay out, because two sign-ins can read one differently. A Gi
 ```bash
 tofu show -json tfplan |
   jq -cS '
-    def reviewed: (.actions != ["no-op"] and .actions != ["read"]) or .importing != null;
+    def covered: (.actions != ["no-op"] and .actions != ["read"]) or .importing != null;
     def holds_unknown: any(..; . == true);
-    def setting($key):
+    def before_and_after($key):
       if .after_unknown[$key] == true then {unknown: true}
       else {before: .before[$key], after: .after[$key], unknown: .after_unknown[$key]} end;
     def changed_settings:
       . as $change
       | [(.before // {}, .after, .after_unknown // {}) | keys[]] | unique
-      | map(. as $key | {key: $key, value: ($change | setting($key))})
+      | map(. as $key | {key: $key, value: ($change | before_and_after($key))})
       | map(select(.value | .before != .after or (.unknown | holds_unknown)))
       | from_entries;
     def settings:
@@ -226,7 +226,7 @@ tofu show -json tfplan |
       elif .before.id? == null then .before
       else {} end;
     [(.resource_changes[]?
-       | select(.change | reviewed)
+       | select(.change | covered)
        | {address, actions: .change.actions, id: .change.before.id?, importing: .change.importing,
           settings: (.change | settings)}),
      (.action_invocations[]? | {address, invocation: .})] | sort' | sha256sum
