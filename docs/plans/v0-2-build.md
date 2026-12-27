@@ -8,11 +8,11 @@
 
 **Spec:** [design](../design.md). This plan departs from it in six places, listed next.
 
-Status: waiting for the owner's approval.
+Status: approved by the owner on 2026-12-26, with all six recommendations below.
 
-## Decide first
+## Decisions
 
-The design and what `iac-infra` learned disagree here. Approving this plan accepts every recommendation, unless you name another option.
+The design and what `iac-infra` learned disagree here. The owner chose every recommendation.
 
 | # | Question | Recommended | Other options | Cost of the recommendation |
 |---|---|---|---|---|
