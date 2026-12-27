@@ -2,61 +2,106 @@
 
 What can go wrong when a comment runs a pull request's code, and what stops it.
 
-One person is the only approver and the only applier. That limit is accepted for a personal setup.
+**No software can tell good code from bad here. The owner's reading of the diff is the control.**
+
+## Who can run the workflows
+
+**Only the repo owner can run `/plan` and `/apply`.** The gate compares the commenter's numeric GitHub ID with the repo owner's.
+
+| Who | What they can do |
+|---|---|
+| The owner | Run `/plan` and `/apply` |
+| The owner's agents and bots | Open pull requests, which start the repo's tests. Their `/plan` and `/apply` comments are ignored |
+| Anyone else | Comment, and be ignored. On a public repo, a pull request from their fork can start the repo's tests |
+| Another account, once this repo is public | Call these workflows from its own repos, on its own account. It gets no access to the owner's |
+
+- **Tests from a fork** get [a read-only token](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories). By default, GitHub [asks for approval first](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) for a first-time contributor.
+- **This repo's self-test** plans and applies the [test fixtures](../tests/fixture) with no comment. A bot's pull request can change those files, so its own code runs there. The trust conditions refuse such a run. The self-test skips forks.
+- **A schedule** can run a plan with no comment, on the default branch only.
+
+Four gaps remain:
+
+- **A tool with the owner's login or token counts as the owner.** It could open a pull request and apply it with no approval. The owner accepted this on 2026-12-24. Check which account each agent's `gh` uses.
+- **Someone who can add workflow files can skip the comment.** A workflow they write can call `apply.yml` on `push`, where nothing checks who asked. Google refuses that run, for a caller that signs in.
+- **The caller must keep `types: [created]`.** Anyone with write access can [edit the owner's comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/managing-disruptive-comments#editing-a-comment). Without that line, the edited comment runs, and the gate still sees the owner as its author.
+- **v0.1.0 does not refuse re-runs.** Anyone with write access can re-run the owner's command there. A re-run of `/plan` plans the newest commit, read or not.
+
+**Give each agent its own GitHub App, without the Workflows permission and without write access to Actions.**
 
 ## How to read the table
 
-- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). None has run against real Google Cloud.
-- **OWASP item** is the closest item in the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/top-10-for-agentic-applications-2026/).
+- This page describes `main`. In v0.1.0, there is no Google sign-in, and the fingerprint covers every setting of a changed resource.
+- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). Google accepted the trust rules, but no workflow has signed in yet. No refusal by Google has run live.
+- **OWASP** is the closest item in the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/top-10-for-agentic-applications-2026/): ASI02 Tool Misuse and Exploitation, ASI03 Identity and Privilege Abuse, ASI04 Agentic Supply Chain Vulnerabilities, ASI05 Unexpected Code Execution, ASI08 Cascading Failures, ASI09 Human-Agent Trust Exploitation.
 - A test name refers to [`tests/test_plan.py`](../tests/test_plan.py) or [`tests/test_apply.py`](../tests/test_apply.py). `mise run test` runs them.
 - A job name, such as `apply-stale`, refers to [`selftest.yml`](../.github/workflows/selftest.yml).
 
 ## Threats
 
-| Threat | Control | How to check it | OWASP item |
+| Threat | Control | How to check it | OWASP |
 |---|---|---|---|
-| Someone else comments `/apply` | The gate stops the run. **With sign-in:** Google refuses a comment run whose actor is not the owner | `test_gate_fails_closed`. On a public repo, comment from a second account | ASI03 Identity and Privilege Abuse |
-| A pull request edits its caller or the pin | Comment runs use [the default branch's workflow file](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment) | Change the pin in a pull request, comment `/plan`, and check the version the run used | ASI04 Agentic Supply Chain Vulnerabilities |
-| A pin names [a fork's commit](https://docs.github.com/en/actions/reference/security/secure-use) | The owner checks each new pin. Google checks the workflow's path, not its commit | [Compare the commit with `main`](setup.md#check-the-pinned-commit) | ASI04 Agentic Supply Chain Vulnerabilities |
-| A branch workflow calls `apply.yml` at an unreviewed version | Agents lack the **Workflows** permission. An environment's branch limit covers its own target only. **With sign-in:** Google accepts `main` only: comment events, and schedules for plan | Check each agent App's permissions | ASI03 Identity and Privilege Abuse |
-| Another account calls the public workflows | The caller's run uses its own repo and environments. **With sign-in:** Google checks the repo owner's numeric ID | Read the run job's steps and [the trust conditions](../modules/gcp-trust/main.tf) | ASI03 Identity and Privilege Abuse |
-| A commit lands after the plan or the approval | The apply line and the approval name one commit. Apply checks out that commit | `test_gate_decides_what_may_be_applied`, `test_gate_refuses_an_old_commit_at_once`. Read the `ref` of the checkout step | ASI09 Human-Agent Trust Exploitation |
-| A commit lands between the owner's read and `/plan` | Accepted. The reply names the planned commit. **With sign-in:** the guide gives the plan account no write role | Compare the commit in the reply with the one you read | ASI09 Human-Agent Trust Exploitation |
-| The live system changes between plan and apply | The fingerprints differ and apply stops, if the change reaches [what the fingerprint covers](#known-limits) | `verdict` (it checks `apply-stale`), `saved-plan`, `test_apply_runs_only_the_reviewed_plan` | ASI08 Cascading Failures |
-| Pull request code runs with the plan credential | Plan runs only on the owner's command. Forks are refused. **With sign-in:** the guide gives the plan account and its vendor key read access only | `test_gate_decides_who_may_plan_what`, `test_gate_fails_closed` | ASI05 Unexpected Code Execution |
-| A write token sits beside pull request code | The run job holds `contents: read` and `id-token: write` only | Read `permissions` on the `run` job in both workflows | ASI05 Unexpected Code Execution |
-| A forged plan record | There is no record. The owner's comment carries the commit and the fingerprint | `apply.yml` reads both from the comment | ASI02 Tool Misuse and Exploitation |
-| A plan file leaks secrets | It never leaves the job | No step in either workflow uploads it | ASI03 Identity and Privilege Abuse |
-| Plan text shows private data | A public repo holds demo data only. Nothing enforces this | Read the data before you make a repo public | ASI02 Tool Misuse and Exploitation |
-| The comment text reaches a shell | It is passed through `env` only | No `${{ }}` appears inside `run:`. `mise run lint` runs zizmor | ASI05 Unexpected Code Execution |
-| An applied pull request is never merged | The `Applied` reply says to merge now. A caller with a [weekly check](google-cloud.md#the-weekly-check) then fails on `main` | `test_an_apply_gives_its_counts_and_asks_for_the_merge`, `test_drift_fails_a_scheduled_run_with_changes` | ASI08 Cascading Failures |
-| Pull request code forges the run job's output | The report job accepts only digits as counts and 16 hex characters as a fingerprint. It fences the plan text | `test_run_job_outputs_are_not_trusted` | ASI09 Human-Agent Trust Exploitation |
-| A tool signed in as the owner comments | Not checked. Accepted by the owner on 2026-12-24. Give agents their own App, never your token | Check which account each agent's `gh` uses | ASI03 Identity and Privilege Abuse |
+| Someone else comments `/apply` | The gate ignores it. **With sign-in:** Google refuses a comment run whose actor is not the owner | `test_gate_fails_closed`. On a public repo, comment from a second account | ASI03 |
+| A pull request edits its caller or the pin | Comment runs use [the default branch's workflow file](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment) | Change the pin in a pull request, comment `/plan`, and check the version the run used | ASI04 |
+| A pin names [a fork's commit](https://docs.github.com/en/actions/reference/security/secure-use) | The owner checks each new pin. Google checks the workflow's path, not its commit | [Compare the commit with `main`](setup.md#check-the-pinned-commit) | ASI04 |
+| A branch workflow calls `apply.yml` at an unreviewed version | Agents lack the **Workflows** permission. An environment's branch limit covers its own target only. **With sign-in:** Google accepts `main` only: comment events, and schedules for plan | Check each agent App's permissions | ASI03 |
+| Another account calls the public workflows | The caller's run uses its own repo and environments. **With sign-in:** Google checks the repo owner's numeric ID | Read the run job's steps and [the trust conditions](../modules/gcp-trust/main.tf) | ASI03 |
+| A commit lands after the plan or the approval | The apply line and the approval name one commit. Apply checks out that commit | `test_gate_decides_what_may_be_applied`, `test_gate_refuses_an_old_commit_at_once`. Read the `ref` of the checkout step | ASI09 |
+| The live system changes between plan and apply | The fingerprints differ and apply stops, if the change reaches [what the fingerprint covers](#the-fingerprint) | `verdict` (it checks `apply-stale`), `saved-plan`, `test_apply_runs_only_the_reviewed_plan` | ASI08 |
+| Pull request code runs with the plan credential | A comment plan runs only for the owner, and never on a fork's branch. **With sign-in:** the guide gives the plan account and its vendor key read access only | `test_gate_decides_who_may_plan_what`, `test_gate_fails_closed` | ASI05 |
+| A write token sits beside pull request code | The run job holds `contents: read` and `id-token: write` only | Read `permissions` on the `run` job in both workflows | ASI05 |
+| Pull request code forges the run job's output | The report job accepts only digits as counts and 16 hex characters as a fingerprint. It fences the plan text | `test_run_job_outputs_are_not_trusted` | ASI09 |
+| Someone forges a stored plan | None is stored. The owner's comment carries the commit and the fingerprint | `apply.yml` reads both from the comment | ASI02 |
+| A plan file leaks secrets | It never leaves the job | No step in either workflow uploads it | ASI03 |
+| The comment text reaches a shell | It is passed through `env` only | No `${{ }}` appears inside `run:`. `mise run lint` runs zizmor | ASI05 |
+| An applied pull request is never merged | The `Applied` reply says to merge now. A caller with a [weekly check](google-cloud.md#the-weekly-check) then fails on `main` | `test_an_apply_gives_its_counts_and_asks_for_the_merge`, `test_drift_fails_a_scheduled_run_with_changes` | ASI08 |
+
+## Accepted by the owner
+
+- **One person is the only approver and the only applier.** There is no separation of duties, so this does not suit a team.
+- **Pull request code runs during `/plan`, before any approval.** The owner reads the diff first.
+- **A commit pushed just before `/plan` can be planned unread.** The reply names the planned commit, so compare it with the one you read.
+- **Plan text on a public repo is public.** Such a repo should hold demo data only, and nothing enforces this.
 
 ## Known limits
 
-**Run job output is untrusted.** The planned commit's code runs there, including its `mise.toml` and providers. It can write any plan text, counts or fingerprint. Read the diff, not only the reply.
+### Pull request code
 
-**Only a cloud's own trust rules limit the run job's token.** The job has `id-token: write`, so pull request code can request a token. The workflows sign in only when the caller sets `workload_identity_provider`. That sign-in has not run against real Google Cloud. If a cloud already trusts your repo's tokens, check that trust before you use these workflows.
+**Run job output is untrusted.** The planned commit's code runs there, including its `mise.toml` and providers. It can forge the plan text, the counts, the fingerprint and the result. In an apply, it runs before the fingerprints are compared.
 
-**A caller that signs in gives planned code the plan identity.** Pull request code run by `/plan` can use it, before any approval. That code can read every value in the plan secret. The credentials file in the checkout is one more way to the identity. Masking hides exact values and lines only. A line split off by a written `\n` is masked on its own only if it holds 8 characters or more. A value that is split, wrapped, hashed or re-encoded can still show.
+**Only a cloud's own trust rules limit the run job's token.** The job has `id-token: write`, so pull request code can request a GitHub token for a cloud. This holds even for a caller that never signs in. If a cloud already trusts your repo's tokens, check that trust before you use these workflows.
 
-**The fingerprint covers only what changes.** It names each change's address and actions, the settings that change, imports, deletes and Terraform actions. A move-only or output-only difference does not change it. The counts leave out Terraform actions, so read the plan text.
+**A caller that signs in gives planned code the plan identity.** That code can read the state and every value in the plan secret, and send them elsewhere. The credentials file in the checkout is one more way to the identity.
 
-**A live change to a setting that is not itself changing does not stop an apply.** A value known only after apply is compared as unknown, without its old value.
+**Masking hides exact values and lines only.** A value that is split, wrapped, hashed or re-encoded can still show. A line split off by a written `\n` needs 8 characters or more to be masked on its own.
 
-**A delete of an object with an `id` is named by that ID only.** A live change to its settings does not stop the delete. A plain delete or forget of an object without an `id` is named by all its settings.
+### The fingerprint
 
-**A replace of an object without an `id` is named by its address and changing settings only.** A swapped object there can go unnoticed.
+**It covers only what changes.** These differences do not stop an apply:
 
-**A fingerprint can confirm a guessed secret.** It is a hash of the changes, sensitive values included. Someone who knows the rest of the change can test guesses for a weak secret offline.
+- a move, or a change to an output
+- a live change to a setting that is not itself changing
+- the old value of a setting that is known only after apply
+- a live change to the settings of an object that is deleted by its `id`
+- a swapped object, when a replaced object has no `id`
 
-**The gate checks once.** An apply that waits in the queue does not check the approval again. Nor does it recheck the head, the pull request's state or the base branch. It does plan again and compare the fingerprint.
+The counts leave out Terraform actions, so read the plan text.
 
-**The gate refuses a re-run of a comment command.** Anyone with write access can [re-run a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), and it keeps the original actor. A re-run of only the run job, or of failed jobs, can skip the gate. It then reuses the commit the gate allowed.
+**It can confirm a guessed secret.** It is a hash of values from the plan's JSON, which holds [sensitive values in plain text](https://opentofu.org/docs/cli/commands/show/). Someone who knows the rest of the change can test guesses for a weak secret offline. The owner has not yet decided whether to accept this.
 
-**The run job refuses a re-run that skips the gate.** Its first step fails before any pull request code runs. Google refuses it again, for a caller that signs in. Google's refusal has not run live. A run that started before the workflows refused re-runs can be re-run without that refusal for up to 30 days. Google still refuses it for a caller that signs in. Give no agent write access to **Actions**.
+### The gate
 
-**`push` and `pull_request` callers skip the comment checks.** The gate then checks no commenter and no approval. Only the self-test calls the workflows that way.
+**It checks once.** A queued apply does not recheck the approval, the head, the pull request's state or the base branch. It does plan again and compare the fingerprint.
 
-**A comment by a tool signed in as the owner counts as the owner's.** The same holds for the owner's personal token.
+**Callers on `push` and `pull_request` skip the comment checks.** The gate then checks no commenter and no approval. Only the self-test calls the workflows that way.
+
+### Re-runs
+
+Anyone with write access can [re-run a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), and it keeps the original actor. A re-run of a comment command is stopped in three places:
+
+1. The gate refuses it.
+2. A re-run of only the run job, or of failed jobs, can skip the gate. The run job's first step then fails, before any pull request code runs.
+3. Google refuses it again, for a caller that signs in. This refusal has not run live.
+
+**Old runs are not covered.** A run from before this refusal existed can be re-run for up to 30 days. Only Google's check applies to it.
+
+**TL;DR:** only the owner's comment runs `/plan` or `/apply`, if the caller keeps to the setup guide. Read the diff before you comment, because the code runs at once.
