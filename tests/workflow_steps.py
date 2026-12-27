@@ -117,3 +117,18 @@ def run_step(
             calls=[json.loads(line) for line in calls.read_text().splitlines()],
             stdout=result.stdout,
         )
+
+
+def run_on_plan(workflow: str, step: str, plan: dict | None) -> StepResult:
+    """Run a run-job step with a stub `terraform` that prints `plan`, or fails if it is None."""
+    body = "exit 1" if plan is None else f"cat <<'PLAN'\n{json.dumps(plan)}\nPLAN"
+    with tempfile.TemporaryDirectory() as temporary:
+        stub = Path(temporary, "terraform")
+        stub.write_text(f"#!/bin/sh\n{body}\n")
+        stub.chmod(0o755)
+        env = {
+            "PATH": f"{temporary}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": temporary,
+            "TOOL": "terraform",
+        }
+        return run_step(workflow, "run", step, env, {}, Path(temporary))

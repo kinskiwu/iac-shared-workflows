@@ -4,7 +4,7 @@ import unittest
 from itertools import product
 from pathlib import Path
 
-from workflow_steps import TOOLS, InTurn, StepResult, find_step, run_step
+from workflow_steps import TOOLS, InTurn, StepResult, find_step, load_workflow, run_step
 
 WORKFLOW = "apply.yml"
 HERE = Path(__file__).parent
@@ -376,6 +376,7 @@ def reply(**changed: str) -> str:
         "RESULT": "success",
         "OUTCOME": "applied",
         "FINGERPRINT": NEW_FINGERPRINT,
+        "IMPORT": "0",
         "ADD": "2",
         "CHANGE": "1",
         "DESTROY": "0",
@@ -399,12 +400,18 @@ class ReportTest(unittest.TestCase):
             "Merge this pull request now.",
         )
 
+        imports = reply(IMPORT="105", ADD="0", CHANGE="0")
+        self.assertIn("\n105 imported, 0 added, 0 changed, 0 destroyed. A fresh plan", imports)
+
     def test_a_stale_plan_gives_the_new_plan_and_apply_line(self) -> None:
+        imports = reply(OUTCOME="stale", IMPORT="105", ADD="0", CHANGE="0")
+        self.assertIn("\n105 to import, 0 to add, 0 to change, 0 to destroy.\n", imports)
+
         body = reply(OUTCOME="stale")
 
         self.assertTrue(body.startswith("🟡 Apply stopped: alpha @ 3f2a1c9\n"), body)
         self.assertIn("Nothing applied: the plan changed since your review.", body)
-        self.assertIn("2 to add, 1 to change, 0 to destroy.", body)
+        self.assertIn("\n2 to add, 1 to change, 0 to destroy.", body)
         self.assertIn(f"```diff\n{PLAN_TEXT}\n```", body)
         self.assertTrue(body.endswith(APPLY_BLOCK), body)
 
@@ -426,10 +433,11 @@ class ReportTest(unittest.TestCase):
                 self.assertNotIn("@everyone", body)
 
         for outcome in ("applied", "stale"):
-            for name in ("ADD", "CHANGE", "DESTROY"):
+            for name in ("IMPORT", "ADD", "CHANGE", "DESTROY"):
                 with self.subTest(outcome=outcome, count=name):
-                    changed = {"OUTCOME": outcome, name: "1 @everyone"}
-                    self.assertNotIn("@everyone", reply(**changed))
+                    body = reply(**{"OUTCOME": outcome, name: "1 @everyone"})
+                    self.assertNotIn("@everyone", body)
+                    self.assertNotIn("destroy", body)
 
         self.assertIn("withheld", reply(OUTCOME="stale", TEXT=""))
 
@@ -469,6 +477,9 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(env["COMMIT"], "${{ needs.gate.outputs.commit }}")
         self.assertEqual(env["PULL"], "${{ needs.gate.outputs.pull }}")
         self.assertEqual(env["REFUSAL"], "${{ needs.gate.outputs.refusal }}")
+        self.assertEqual(env["IMPORT"], "${{ needs.run.outputs.import }}")
+        outputs = load_workflow(WORKFLOW)["jobs"]["run"]["outputs"]
+        self.assertEqual(outputs["import"], "${{ steps.text.outputs.import }}")
 
 
 if __name__ == "__main__":
