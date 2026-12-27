@@ -33,6 +33,10 @@ module "gcp_trust" {
 }
 ```
 
+A target name is the workflows' `target` input. Its repo needs the GitHub environments `<target>-plan` and `<target>`.
+
+Add a second repo as one more `targets` entry. Call the module once per project, because the pool IDs are fixed.
+
 Find the two IDs:
 
 ```bash
