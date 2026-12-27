@@ -25,25 +25,27 @@ To apply this exact plan, comment:
 /apply alpha 3f2a1c9d0b6e4a8f7c215d9e3b0a6f4c8d2e1b7a 4d370c49b4b7ff0c
 ```
 
-Paste the last line back as a new comment to apply it. The two codes are the commit and a fingerprint of the changes. The workflow plans again first, and stops if the resource changes are no longer the ones you saw.
+Paste the last line back as a new comment to apply it. The two codes are the commit and a fingerprint of the changes. The workflow plans again first, and stops if the changes no longer match.
 
 ## What works today
 
-It plans and applies code that needs no credentials, such as the [test fixtures](tests/fixture). It's enough to try the whole flow. It isn't ready for real infrastructure:
+**It isn't ready for real infrastructure.** You can try the whole flow with code that needs no credentials, such as the [test fixtures](tests/fixture).
 
-- Google Cloud sign-in and vendor secrets are built for v0.2, which isn't released. Neither sign-in nor reading a real secret has run.
-- It keeps no state between runs unless your code sets up a remote backend. The v0.2 sign-in can reach one in [Google Cloud](docs/google-cloud.md).
-- It runs OpenTofu unless you [choose Terraform](docs/setup.md#use-terraform), which needs v0.2. Terragrunt is planned for v0.3.
+- **Google Cloud sign-in and vendor secrets** are built for v0.2, which isn't released. No workflow has signed in or read a real secret yet.
+- **State** isn't kept between runs unless your code sets up a remote backend. The workflows haven't run with one yet.
+- **Terraform** needs v0.2, and you [choose it per target](docs/setup.md#use-terraform). Terragrunt is planned for v0.3.
 
 ## Before you use it
 
 **A pull request's code runs during `/plan`, before anyone approves it.** Read the diff first, then comment. Plan output comes from that same code, so don't trust the reply alone.
 
-**A comment made with your login or token counts as yours.** Give each agent its own GitHub App, never your account.
+**A comment made with your login or token counts as yours.** Give each agent its own GitHub App, which acts as a separate bot account.
 
 **Plan text on a public repo is public.** Keep private data out of it.
 
 **If a cloud already trusts your repo's GitHub tokens, check that trust first.** Pull request code can request one of those tokens.
+
+**Only you can run `/plan` and `/apply`.** Everyone else's comments are ignored, your agents' included. [Who can run the workflows](docs/threat-model.md#who-can-run-the-workflows) lists the gaps.
 
 ## Start here
 
@@ -55,7 +57,7 @@ You need a repo on a personal account, and GitHub Pro if the repo is private.
 
 1. Read the diff.
 2. Comment `/plan` and read the reply.
-3. Approve the pull request. Skip this if you opened it, because GitHub doesn't let you approve your own.
+3. Approve the pull request. If you opened it, skip this, because GitHub doesn't let you approve your own. It then [can't merge under the setup ruleset](docs/setup.md#3-protect-your-default-branch).
 4. Copy the apply line from the reply by `github-actions` and comment it.
 5. **Merge as soon as you see `Applied`.** Until then, your default branch doesn't match what's live.
 
@@ -71,7 +73,7 @@ Finish one pull request before you plan the next. Nothing locks a target between
 
 Put the command first, in lowercase, in a new comment. Edited comments don't count.
 
-If a reply isn't what you expected, or you don't get one, see [troubleshooting](docs/troubleshooting.md).
+If you get no reply, or one you didn't expect, see [troubleshooting](docs/troubleshooting.md).
 
 ## Learn more
 

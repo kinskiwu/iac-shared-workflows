@@ -4,11 +4,13 @@ This module decides which GitHub runs Google Cloud accepts. It creates:
 
 - Pools `github-plan` and `github-apply`, each with one provider named `github`.
 - Service accounts `<target>-plan` and `<target>-apply` for each target.
-- One `roles/iam.workloadIdentityUser` binding per account. An apply removes other members that hold the role without an IAM condition.
+- One `roles/iam.workloadIdentityUser` binding per account.
 
 It grants no other role and creates no key. Grant each account its bucket and secret roles in your own root.
 
-[`main.tf`](main.tf) holds the two trust conditions. They are tested with a mocked provider only, not yet against Google.
+**An apply removes other members that hold that role without an IAM condition.** The module owns the whole role on each account.
+
+[`main.tf`](main.tf) holds the two trust conditions. Google accepted them in one real project. No workflow has signed in through them yet.
 
 ## Who applies it
 
