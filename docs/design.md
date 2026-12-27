@@ -209,17 +209,27 @@ Unchanged settings stay out, because two sign-ins can read one differently. A Gi
 
 ```bash
 tofu show -json tfplan |
-  jq -cS '[(.resource_changes[]?
-             | .change as {$actions, $before, $after, $after_unknown, $importing}
-             | select(($actions != ["no-op"] and $actions != ["read"]) or $importing != null)
-             | {address, actions: $actions, id: $before.id?, importing: $importing,
-                settings: (if $after == null then (if $before.id? == null then $before else {} end) else
-                  [($before // {}, $after, $after_unknown // {}) | keys[]] | unique
-                  | map({key: ., value: (if $after_unknown[.] == true then {unknown: true}
-                                         else {before: $before[.], after: $after[.], unknown: $after_unknown[.]} end)})
-                  | map(select(.value | .before != .after or ([.unknown | .. | select(. == true)] != [])))
-                  | from_entries end)}),
-           (.action_invocations[]? | {address, invocation: .})] | sort' | sha256sum
+  jq -cS '
+    def reviewed: (.actions != ["no-op"] and .actions != ["read"]) or .importing != null;
+    def holds_unknown: any(..; . == true);
+    def setting($key):
+      if .after_unknown[$key] == true then {unknown: true}
+      else {before: .before[$key], after: .after[$key], unknown: .after_unknown[$key]} end;
+    def changed_settings:
+      . as $change
+      | [(.before // {}, .after, .after_unknown // {}) | keys[]] | unique
+      | map(. as $key | {key: $key, value: ($change | setting($key))})
+      | map(select(.value | .before != .after or (.unknown | holds_unknown)))
+      | from_entries;
+    def settings:
+      if .after != null then changed_settings
+      elif .before.id? == null then .before
+      else {} end;
+    [(.resource_changes[]?
+       | select(.change | reviewed)
+       | {address, actions: .change.actions, id: .change.before.id?, importing: .change.importing,
+          settings: (.change | settings)}),
+     (.action_invocations[]? | {address, invocation: .})] | sort' | sha256sum
 ```
 
 ### Apply
