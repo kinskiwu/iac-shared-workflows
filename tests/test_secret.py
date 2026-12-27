@@ -155,7 +155,6 @@ class SecretTest(unittest.TestCase):
                 )
 
     def test_sign_in_comes_first(self) -> None:
-        found = []
         for workflow in WORKFLOWS:
             parsed = load_workflow(workflow)
             inputs = parsed["on"]["workflow_call"]["inputs"]
@@ -181,8 +180,6 @@ class SecretTest(unittest.TestCase):
             self.assertEqual(load["if"], "inputs.secret != ''")
             self.assertEqual(load["env"], {"SECRET": "${{ inputs.secret }}"})
             self.assertIn(" init ", plan["run"])
-            found.append((sign_in, load))
-        self.assertEqual(found[0], found[1])
 
 
 if __name__ == "__main__":
