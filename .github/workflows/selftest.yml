@@ -9,6 +9,7 @@ permissions: {}
 
 jobs:
   # A fork gets no id-token, so its pull requests are skipped.
+  # No matrix for the tool twins: it would keep one run's outputs, and verdict reads each.
   plan-a:
     name: plan-a
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
