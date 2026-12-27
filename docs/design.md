@@ -30,7 +30,7 @@ Each risk therefore has its own control:
 | State | What it covers |
 |---|---|
 | Built, and run live | `/plan` and `/apply` with both tools, on this repo's test fixtures, which use built-in resources and local state |
-| Built, not run live | The drift check, the fork refusal, a stranger's comment, queued applies, Google Cloud sign-in, and reading a real secret |
+| Built, not run live | The drift check, the fork refusal, a stranger's comment, queued applies, the re-run refusal, Google Cloud sign-in, and reading a real secret |
 | Never tried | A provider from a registry, and a remote state backend with a lock |
 | Planned | Terragrunt in v0.3 |
 
