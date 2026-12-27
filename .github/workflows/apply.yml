@@ -19,6 +19,18 @@ on:
         description: The reviewed plan, for pull_request and push; a comment names its own
         type: string
         default: ""
+      workload_identity_provider:
+        description: The full name of the pool provider; empty skips the Google Cloud sign-in
+        type: string
+        default: ""
+      service_account:
+        description: The service account to act as
+        type: string
+        default: ""
+      secret:
+        description: The full name of the Secret Manager version that holds the vendor credentials
+        type: string
+        default: ""
     outputs:
       outcome:
         description: applied, stale, refused or skipped; empty when the apply failed
@@ -199,6 +211,43 @@ jobs:
           version: 2026.12.6
           cache: false
           working_directory: ${{ inputs.root }}
+      - if: inputs.workload_identity_provider != ''
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ inputs.workload_identity_provider }}
+          service_account: ${{ inputs.service_account }}
+      - id: secret
+        if: inputs.secret != ''
+        env:
+          SECRET: ${{ inputs.secret }}
+        run: |
+          set -euo pipefail
+
+          refuse() {
+            echo "::error::The secret $SECRET $1"
+            exit 1
+          }
+
+          payload=$(gcloud secrets versions access "$SECRET") || refuse "could not be read"
+
+          # jq's errors can quote the payload, so none of them reaches the log.
+          jq -es 'length == 1 and (.[0] | type == "object" and length > 0 and
+                    all(.[]; type == "string" and length > 0 and all(explode[]; . != 0)))' \
+            <<<"$payload" >/dev/null 2>&1 || refuse "must hold one JSON object of non-empty strings"
+          jq -e 'keys | all(.[]; test("\\A[A-Za-z_][A-Za-z0-9_]*\\z") and
+                   (test("\\A((PATH|HOME|BASH_ENV|ENV|NODE_OPTIONS)\\z|LD_|RUNNER_|ACTIONS_|GOOGLE_|CLOUDSDK_)") | not))' \
+            <<<"$payload" >/dev/null 2>&1 || refuse "holds a name that is not allowed"
+
+          # A provider turns a key's `\n` into new lines, and can then log them one by one.
+          # jsonencode writes `&`, `<` and `>` as `\u00XX`, so that form is masked too.
+          jq -r '.[] | ., (splits("\r|\n|\\\\r|\\\\n") | select(length >= 8))
+                 | ., (select(test("[&<>]")) | gsub("&"; "\\u0026") | gsub("<"; "\\u003c") | gsub(">"; "\\u003e"))
+                 | "::add-mask::" + (gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))' \
+            <<<"$payload" 2>/dev/null || refuse "could not be masked"
+
+          delimiter=$(openssl rand -hex 16)
+          jq -r --arg end "$delimiter" 'to_entries[] | "\(.key)<<\($end)\n\(.value)\n\($end)"' \
+            <<<"$payload" >>"$GITHUB_ENV" 2>/dev/null || refuse "could not be exported"
       - id: plan
         env:
           TOOL: ${{ inputs.tool }}
@@ -243,9 +292,14 @@ jobs:
           full="$RUNNER_TEMP/plan.txt"
           "$TOOL" show -no-color "$RUNNER_TEMP/tfplan" >"$full"
           limit=60000 # a comment holds 65,536 characters
-          # iconv -c drops the character the cut splits, and may report that as a failure.
-          text=$(head -c "$limit" "$full" | { iconv -c -f UTF-8 -t UTF-8 || true; })
-          (($(wc -c <"$full") <= limit)) || text+=$'\nThe plan text is cut here. The run log holds the full plan.'
+          if (($(wc -c <"$full") <= limit)); then
+            text=$(<"$full")
+          else
+            # GitHub withholds an output only for a whole masked value, so no half line may stay.
+            # This also drops a character that the cut splits.
+            text=$(head -c "$limit" "$full" | LC_ALL=C sed '$d')
+            text+=${text:+$'\n'}'The plan text is cut here. The run log holds the full plan.'
+          fi
 
           # The plan text is untrusted, so it must not be able to end its own output.
           delimiter=$(openssl rand -hex 16)

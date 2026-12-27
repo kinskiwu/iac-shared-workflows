@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 import tempfile
@@ -76,6 +77,21 @@ def planned(step: str, main_tf: str | None = None, tool: str = "tofu") -> StepRe
         if plan.exit_code != 0:
             raise AssertionError(plan.stdout)
         return run_job(step, directory, tool)
+
+
+def plan_text(workflow: str, full: str) -> str:
+    """The `text` output when the tool shows `full` as the plan."""
+    with tempfile.TemporaryDirectory() as temporary:
+        Path(temporary, "shown").write_text(full, encoding="utf-8")
+        stub = Path(temporary, "terraform")
+        stub.write_text('#!/bin/sh\ncase "$*" in *-json*) echo "{}" ;; *) cat "$RUNNER_TEMP/shown" ;; esac\n')
+        stub.chmod(0o755)
+        env = {
+            "PATH": f"{temporary}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": temporary,
+            "TOOL": "terraform",
+        }
+        return run_step(workflow, "run", "text", env, {}, Path(temporary)).outputs["text"]
 
 
 def drift(event: str, outcome: str) -> StepResult:
@@ -290,14 +306,21 @@ class RunTest(unittest.TestCase):
                 outputs = run_on_plan(workflow, "text", {"resource_changes": changes}).outputs
                 self.assertEqual([outputs[key] for key in keys], ["1", "2", "1", "2"])
 
-    def test_text_is_cut_between_characters(self) -> None:
-        long = f'resource "terraform_data" "long" {{\n  input = "{"€" * 30000}"\n}}\n'
-
-        text, note = planned("text", long).outputs["text"].rsplit("\n", 1)
-
-        self.assertIn("run log", note)
-        self.assertIn(len(text.encode()), range(59_990, 60_001))
-        self.assertNotIn("\N{REPLACEMENT CHARACTER}", text)
+    def test_a_cut_text_keeps_whole_lines_only(self) -> None:
+        note = "The plan text is cut here. The run log holds the full plan."
+        token = "made-up-token-of-forty-characters-000000"
+        filler = "a" * 59_979
+        line = "€" * 100
+        cases = {
+            "short": ("one\ntwo", "one\ntwo"),
+            # Byte 60,000 falls in the middle of the token.
+            "token across the cut": (f"{filler}\n{token}\n", f"{filler}\n{note}"),
+            "one long line": (f"{filler}a{token}\n", note),
+            "a character across the cut": (f"{line}\n" * 300, f"{line}\n" * 199 + note),
+        }
+        for workflow, (name, (full, text)) in product((WORKFLOW, "apply.yml"), cases.items()):
+            with self.subTest(name, workflow=workflow):
+                self.assertEqual(plan_text(workflow, full), text)
 
     def test_drift_fails_a_scheduled_run_with_changes(self) -> None:
         cases = {
