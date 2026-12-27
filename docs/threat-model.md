@@ -21,7 +21,7 @@ One person is the only approver and the only applier. That limit is accepted for
 | Another account calls the public workflows | The caller's run uses its own repo and environments. **v0.2:** Google checks the repo owner's numeric ID | v0.1: no job signs in anywhere. Read the run job's steps | ASI03 Identity and Privilege Abuse |
 | A commit lands after the plan or the approval | The apply line and the approval name one commit. Apply checks out that commit | `test_gate_decides_what_may_be_applied`, `test_gate_refuses_an_old_commit_at_once`. Read the `ref` of the checkout step | ASI09 Human-Agent Trust Exploitation |
 | A commit lands between the owner's read and `/plan` | Accepted. The reply names the planned commit. **v0.2:** the plan identity cannot write | Compare the commit in the reply with the one you read | ASI09 Human-Agent Trust Exploitation |
-| The live system changes between plan and apply | The fingerprints differ and apply stops | `verdict` (it checks `apply-stale`), `saved-plan`, `test_apply_runs_only_the_reviewed_plan` | ASI08 Cascading Failures |
+| The live system changes between plan and apply | The fingerprints differ and apply stops, if the change reaches [what the fingerprint covers](#known-limits) | `verdict` (it checks `apply-stale`), `saved-plan`, `test_apply_runs_only_the_reviewed_plan` | ASI08 Cascading Failures |
 | Pull request code runs with the plan credential | Plan runs only on the owner's command. Forks are refused. **v0.2:** the plan identity cannot write | `test_gate_decides_who_may_plan_what`, `test_gate_fails_closed` | ASI05 Unexpected Code Execution |
 | A write token sits beside pull request code | The run job holds `contents: read` and `id-token: write` only | Read `permissions` on the `run` job in both workflows | ASI05 Unexpected Code Execution |
 | A forged plan record | There is no record. The owner's comment carries the commit and the fingerprint | `apply.yml` reads both from the comment | ASI02 Tool Misuse and Exploitation |
@@ -38,7 +38,11 @@ One person is the only approver and the only applier. That limit is accepted for
 
 **Nothing outside GitHub limits the run job's token until v0.2.** The job has `id-token: write`, so pull request code can request a token. The workflows themselves sign in nowhere. If a cloud already trusts your repo's tokens, check that trust before you use these workflows.
 
-**The fingerprint covers resource changes and Terraform actions only.** An import-only, move-only or output-only difference does not change it. A plan that only imports shows `0 to add, 0 to change, 0 to destroy`. The counts leave out Terraform actions, so read the plan text.
+**The fingerprint covers only what changes.** It names each change's address and actions, the settings that change, imports, deletes and Terraform actions. A move-only or output-only difference does not change it. The counts leave out Terraform actions, so read the plan text.
+
+**A live change to a setting that is not itself changing does not stop an apply.** A value known only after apply is compared as unknown, without its old value.
+
+**A delete of an object with an `id` is named by that ID only.** A live change to its settings does not stop the delete. A delete of an object without an `id` is named by all its settings.
 
 **A fingerprint can confirm a guessed secret.** It is a hash of the changes, sensitive values included. Someone who knows the rest of the change can test guesses for a weak secret offline.
 
