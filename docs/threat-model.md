@@ -54,7 +54,7 @@ One person is the only approver and the only applier. That limit is accepted for
 
 **The gate refuses a re-run of a comment command.** Anyone with write access can [re-run a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), and it keeps the original actor. A re-run of only the run job, or of failed jobs, can skip the gate. It then reuses the commit the gate allowed.
 
-**The run job refuses a re-run that skips the gate.** Its first step fails before any pull request code runs. Google refuses it again, for a caller that signs in. None of this has run live. A run that started before the workflows refused re-runs can be re-run without that refusal for up to 30 days. Google still refuses it for a caller that signs in. Give no agent write access to **Actions**.
+**The run job refuses a re-run that skips the gate.** Its first step fails before any pull request code runs. Google refuses it again, for a caller that signs in. Google's refusal has not run live. A run that started before the workflows refused re-runs can be re-run without that refusal for up to 30 days. Google still refuses it for a caller that signs in. Give no agent write access to **Actions**.
 
 **`push` and `pull_request` callers skip the comment checks.** The gate then checks no commenter and no approval. Only the self-test calls the workflows that way.
 
