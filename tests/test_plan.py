@@ -31,11 +31,13 @@ def gate(
     commenter: str = OWNER,
     owner: str = OWNER,
     head_repo_id: int | None = 1,
+    attempt: str = "1",
 ) -> StepResult:
     env = {
         "GITHUB_EVENT_NAME": event,
         "GITHUB_REPOSITORY": REPO,
         "GITHUB_SHA": MAIN,
+        "GITHUB_RUN_ATTEMPT": attempt,
         "TARGET": "alpha",
         "COMMENT": comment,
         "COMMENTER": commenter,
@@ -192,8 +194,45 @@ class GateTest(unittest.TestCase):
         self.assertEqual(env["COMMENT_ID"], "${{ github.event.comment.id }}")
         self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
 
+    def test_gate_refuses_a_rerun_of_a_comment(self) -> None:
+        cases = {
+            "first run": ({}, ("true", "")),
+            "second run": ({"attempt": "2"}, ("false", "rerun")),
+            "no attempt": ({"attempt": ""}, ("false", "rerun")),
+            "rerun of a bad line": ({"attempt": "2", "comment": "/plan alpha now"}, ("false", "rerun")),
+            "second run of a push": ({"attempt": "2", "event": "push"}, ("true", "")),
+        }
+        for name, (changed, (proceed, refusal)) in cases.items():
+            with self.subTest(name):
+                outputs = gate(**changed).outputs
+                self.assertEqual(outputs.get("proceed"), proceed)
+                self.assertEqual(outputs.get("refusal"), refusal)
+
 
 class RunTest(unittest.TestCase):
+    def test_the_run_job_refuses_a_rerun_before_any_code(self) -> None:
+        cases = {
+            ("issue_comment", "1"): 0,
+            ("issue_comment", "2"): 1,
+            ("issue_comment", ""): 1,
+            ("push", "2"): 0,
+        }
+        for (event_name, attempt), exit_code in cases.items():
+            with self.subTest(event=event_name, attempt=attempt):
+                env = {"GITHUB_EVENT_NAME": event_name, "GITHUB_RUN_ATTEMPT": attempt}
+                result = run_step(WORKFLOW, "run", "attempt", env, {}, HERE)
+                self.assertEqual(result.exit_code, exit_code)
+                self.assertEqual("::error::This is a re-run" in result.stdout, exit_code == 1)
+
+        first, checkout = load_workflow(WORKFLOW)["jobs"]["run"]["steps"][:2]
+        # Any other key, such as `if` or `continue-on-error`, could switch the refusal off.
+        self.assertEqual(sorted(first), ["id", "run", "working-directory"])
+        self.assertEqual(first["id"], "attempt")
+        # The root does not exist before checkout.
+        self.assertEqual(first["working-directory"], "${{ github.workspace }}")
+        self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
+        self.assertNotIn("if", checkout)
+
     def test_plan_sets_the_outcome_and_keeps_failures(self) -> None:
         broken = 'resource "terraform_data" "bad" {\n  input = file("missing")\n}\n'
         cases = {
@@ -325,6 +364,10 @@ class ReportTest(unittest.TestCase):
             "wrong words": (
                 {"RESULT": "skipped", "REFUSAL": "command"},
                 ("🔴 Plan refused: alpha @ 3f2a1c9", "Extra words after the target.", "`/plan alpha`"),
+            ),
+            "rerun": (
+                {"RESULT": "skipped", "REFUSAL": "rerun"},
+                ("🔴 Plan refused: alpha @ 3f2a1c9\nThis is a re-run. Comment the command again.",),
             ),
             "fork": (
                 {"RESULT": "skipped", "REFUSAL": "same-repo"},

@@ -43,6 +43,7 @@ def gate(api: dict[str, object] | None = None, **changed: str) -> StepResult:
         "GITHUB_EVENT_NAME": "issue_comment",
         "GITHUB_REPOSITORY": REPO,
         "GITHUB_SHA": MAIN,
+        "GITHUB_RUN_ATTEMPT": "1",
         "TARGET": "alpha",
         "COMMENT": APPLY,
         "COMMENTER": str(OWNER),
@@ -289,6 +290,24 @@ class GateTest(unittest.TestCase):
         self.assertEqual(result.outputs.get("proceed"), "false")
         self.assertEqual(result.outputs.get("refusal"), "head")
 
+    def test_gate_refuses_a_rerun_of_a_comment(self) -> None:
+        bad_line = {"COMMENT": "/apply alpha"}
+        cases = {
+            "first run": ({}, ("true", "")),
+            "second run": ({"GITHUB_RUN_ATTEMPT": "2"}, ("false", "rerun")),
+            "no attempt": ({"GITHUB_RUN_ATTEMPT": ""}, ("false", "rerun")),
+            "rerun of a bad line": (bad_line | {"GITHUB_RUN_ATTEMPT": "2"}, ("false", "rerun")),
+            "second run of a push": (
+                event("push", FINGERPRINT=FINGERPRINT, GITHUB_RUN_ATTEMPT="2"),
+                ("true", ""),
+            ),
+        }
+        for name, (changed, (proceed, refusal)) in cases.items():
+            with self.subTest(name):
+                outputs = gate(**changed).outputs
+                self.assertEqual(outputs.get("proceed"), proceed)
+                self.assertEqual(outputs.get("refusal"), refusal)
+
     def test_gate_reads_every_page_of_reviews(self) -> None:
         calls = gate().calls
 
@@ -336,6 +355,29 @@ def apply(tool: str, planned: str, plan_exit: int = 0) -> tuple[StepResult, list
 
 
 class RunTest(unittest.TestCase):
+    def test_the_run_job_refuses_a_rerun_before_any_code(self) -> None:
+        cases = {
+            ("issue_comment", "1"): 0,
+            ("issue_comment", "2"): 1,
+            ("issue_comment", ""): 1,
+            ("push", "2"): 0,
+        }
+        for (event_name, attempt), exit_code in cases.items():
+            with self.subTest(event=event_name, attempt=attempt):
+                env = {"GITHUB_EVENT_NAME": event_name, "GITHUB_RUN_ATTEMPT": attempt}
+                result = run_step(WORKFLOW, "run", "attempt", env, {}, HERE)
+                self.assertEqual(result.exit_code, exit_code)
+                self.assertEqual("::error::This is a re-run" in result.stdout, exit_code == 1)
+
+        first, checkout = load_workflow(WORKFLOW)["jobs"]["run"]["steps"][:2]
+        # Any other key, such as `if` or `continue-on-error`, could switch the refusal off.
+        self.assertEqual(sorted(first), ["id", "run", "working-directory"])
+        self.assertEqual(first["id"], "attempt")
+        # The root does not exist before checkout.
+        self.assertEqual(first["working-directory"], "${{ github.workspace }}")
+        self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
+        self.assertNotIn("if", checkout)
+
     def test_apply_runs_only_the_reviewed_plan(self) -> None:
         reviewed = [
             "apply -input=false $RUNNER_TEMP/tfplan",
@@ -459,6 +501,7 @@ class ReportTest(unittest.TestCase):
 
     def test_a_refusal_says_why_and_what_to_do(self) -> None:
         sentences = {
+            "rerun": "This is a re-run. Comment the command again.",
             "command": "Apply line incomplete or edited. Paste it unchanged from a `/plan` reply.",
             "same-repo": "Branch is in a fork. Push it to this repository.",
             "mergeable": "Not mergeable. If closed, reopen and retry. If conflicted, resolve and `/plan` again.",
