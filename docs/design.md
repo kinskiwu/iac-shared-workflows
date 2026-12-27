@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.1 is released. Terraform support, the re-run refusal and `modules/gcp-trust` are built for v0.2. The rest of v0.2 and later is approved and not built |
+| **Status** | v0.1 is released. v0.2 is built and not released, and its Google sign-in has not run against real Google Cloud. Later releases are approved and not built |
 | **Author and approver** | Kinski Wu |
 | **Approved** | 2026-12-24 |
 | **Code** | [`plan.yml`](../.github/workflows/plan.yml), [`apply.yml`](../.github/workflows/apply.yml), [`iac.yml`](../.github/workflows/iac.yml), [`selftest.yml`](../.github/workflows/selftest.yml) |
@@ -21,7 +21,7 @@ Each risk therefore has its own control:
 | Hostile code is applied | The owner reads the diff and approves that exact commit. The gate checks the approval | Built. Skipped on the owner's own pull requests |
 | The planned changes differ after the review | Apply plans again and compares a fingerprint of the changes | Built |
 | Pull request code writes to the repo or its pull requests | It runs in a job with a read-only GitHub token | Built |
-| The wrong run gets a cloud identity | Google checks the workflow file, the branch, the event and the actor | Planned, v0.2 |
+| The wrong run gets a cloud identity | Google checks the workflow file, the branch, the event and the actor | Built, not run live |
 
 **The fingerprint does not detect hostile code.** Only the owner's reading of the diff covers that, and no software can check that it happened. During `/plan`, the code runs before any approval.
 
@@ -30,9 +30,9 @@ Each risk therefore has its own control:
 | State | What it covers |
 |---|---|
 | Built, and run live | `/plan` and `/apply` with both tools, on this repo's test fixtures, which use built-in resources and local state |
-| Built, not run live | The drift check, the fork refusal, a stranger's comment, and queued applies |
+| Built, not run live | The drift check, the fork refusal, a stranger's comment, queued applies, and Google Cloud sign-in with vendor secrets |
 | Never tried | A provider from a registry, and a remote state backend with a lock |
-| Planned | Google Cloud sign-in in v0.2, and Terragrunt in v0.3 |
+| Planned | Terragrunt in v0.3 |
 
 [Verification](#verification) lists the evidence.
 
@@ -189,9 +189,10 @@ The steps below name `tofu`. With `tool: terraform`, the same steps run `terrafo
 
 1. Check out the commit without keeping the Git credential.
 2. Install the pinned tools from the repo's `mise.toml`, with no cache.
-3. Run `tofu init` with a read-only lock file.
-4. Run `tofu plan` without the state lock, and save the plan inside the job.
-5. Compute the fingerprint, the counts and the plan text.
+3. Sign in to Google Cloud and load the vendor secrets, if the caller sets those inputs.
+4. Run `tofu init` with a read-only lock file.
+5. Run `tofu plan` without the state lock, and save the plan inside the job.
+6. Compute the fingerprint, the counts and the plan text.
 
 ### Fingerprint
 
@@ -233,7 +234,7 @@ tofu show -json tfplan |
 
 The report job accepts only digits as counts, and only 16 hex characters as a fingerprint. It fences the plan text with more backticks than the text holds. The commit and the pull request number come from the gate, never from the run job.
 
-Plan text is cut at 60,000 bytes, because a comment holds 65,536 characters.
+Plan text is cut at the last line end within 60,000 bytes, because a comment holds 65,536 characters. A half line could hold part of a masked value.
 
 ### Concurrency and time limits
 
@@ -389,9 +390,9 @@ Terraform 1.17.3 and OpenTofu 1.13.13 differ in three ways that matter here:
 - **Lock files do not carry over.** A short provider name means [`registry.terraform.io`](https://developer.hashicorp.com/terraform/language/files/dependency-lock) in Terraform and [`registry.opentofu.org`](https://opentofu.org/docs/language/providers/requirements/) in OpenTofu. With a lock file from the other tool, the read-only `init` fails.
 - **Fingerprints may not carry over.** The two tools record some changes differently, so plan again after a target switches tools.
 
-## Planned: Google Cloud access (v0.2)
+## Google Cloud access (v0.2)
 
-**Only `modules/gcp-trust` is built, and nothing here has run live.** It is the approved design for v0.2.
+**This is built, and it has not run against real Google Cloud.**
 
 In v0.1, the workflow alone decides who may apply. In v0.2, Google also checks each sign-in, so a changed or misused workflow in another place gets no identity. Google cannot see the approval, the commit or the fingerprint. The gate still checks those.
 

@@ -31,7 +31,7 @@ Paste the last line back as a new comment to apply it. The two codes are the com
 
 It plans and applies code that needs no credentials, such as the [test fixtures](tests/fixture). It's enough to try the whole flow. It isn't ready for real infrastructure:
 
-- It doesn't sign in to a cloud or load provider keys. Google Cloud sign-in is planned for v0.2.
+- Google Cloud sign-in and vendor secrets are built for v0.2, which isn't released. Sign-in hasn't run against real Google Cloud.
 - It keeps no state between runs unless your code sets up a backend it can reach without a credential.
 - It runs OpenTofu unless you [choose Terraform](docs/setup.md#use-terraform), which needs v0.2. Terragrunt is planned for v0.3.
 
