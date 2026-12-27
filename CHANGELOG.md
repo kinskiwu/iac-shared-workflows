@@ -5,6 +5,7 @@
 - Plan and apply with Terraform: set the new `tool` input to `terraform`. OpenTofu stays the default.
 - The fingerprint covers only what changes: changing settings, imports, deletes and Terraform actions. Plan again after the upgrade, because old apply lines stop working.
 - Replies count imports.
+- A re-run of a comment command never plans or applies again. Comment the command again. Re-running only the report job repeats the old reply.
 
 ## v0.1.0 (2026-12-24)
 

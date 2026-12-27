@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.1 is released. Terraform support is built for v0.2. The rest of v0.2 and later is approved and not built |
+| **Status** | v0.1 is released. Terraform support, the re-run refusal and `modules/gcp-trust` are built for v0.2. The rest of v0.2 and later is approved and not built |
 | **Author and approver** | Kinski Wu |
 | **Approved** | 2026-12-24 |
 | **Code** | [`plan.yml`](../.github/workflows/plan.yml), [`apply.yml`](../.github/workflows/apply.yml), [`iac.yml`](../.github/workflows/iac.yml), [`selftest.yml`](../.github/workflows/selftest.yml) |
@@ -39,7 +39,7 @@ Each risk therefore has its own control:
 ## Goals and limits of scope
 
 - Plan and apply run from pull request comments, in the Atlantis style.
-- Only the owner's comment or a drift schedule can get a cloud credential, from v0.2. Re-runs are a [known gap](#risks).
+- Only the owner's comment or a drift schedule can get a cloud credential, from v0.2. A re-run gets none, because the [gate](#gate) and Google refuse it.
 - One caller file onboards a repo.
 - No cloud key is stored anywhere.
 - A caller picks OpenTofu or Terraform for each target. Terragrunt Stacks follow in v0.3.
@@ -161,6 +161,7 @@ A recognised command gets an eyes reaction, which is why the gate holds `pull-re
 
 | Rule | Commands | Check |
 |---|---|---|
+| `rerun` | Both | The run is on its first attempt, not a re-run |
 | `command` | Both | The line has exactly the expected words |
 | `same-repo` | Both | The branch is in this repo, not a fork |
 | `head` | `/apply` | The commit in the comment is the pull request's head |
@@ -172,7 +173,15 @@ A recognised command gets an eyes reaction, which is why the gate holds `pull-re
 - **`mergeable`** is computed by GitHub in the background. The gate asks up to 5 times, 3 seconds apart.
 - **`approved`** ignores later plain comments. It is skipped on a pull request the owner opened, because GitHub does not let authors [approve their own](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews).
 
-A refusal leaves the run green. Comment runs report on the default branch, so a red run would mark it as broken.
+A gate refusal leaves the run green. Comment runs report on the default branch, so a red run would mark it as broken.
+
+A re-run of a comment command never plans or applies again. None of this has run live.
+
+1. The gate refuses it.
+2. A re-run of only the run job skips the gate. That job's first step then fails, before any checkout.
+3. For a caller that signs in, Google refuses it again.
+
+Re-running only the report job runs none of these. It repeats the old reply, and nothing plans or applies.
 
 ### Plan
 
@@ -246,6 +255,7 @@ On a `schedule` event, `plan.yml` fails when the root has changes. No caller use
 |---|---|
 | The caller's `tool` input is not allowed | The gate job fails, and no pull request code runs. There is no reply, only a failed run |
 | The gate cannot read the pull request | Nothing runs. There is no reply, only a failed run |
+| The run job of a comment command is re-run on its own | Its first step fails, before any checkout. The reply is `Plan failed` or `Apply failed` |
 | The eyes reaction fails | A warning in the log. The command still runs |
 | `tofu plan` fails | A failed reply with a link to the run. After `/apply`, it also warns of partial changes, because it cannot tell which step failed |
 | `tofu apply` fails or is cancelled | The reply warns that changes may be partly applied. Nothing rolls back |
@@ -265,7 +275,6 @@ The [threat model](threat-model.md) holds the full list.
 
 **Known, and not yet decided:**
 
-- **A re-run can plan a commit the owner never saw.** A re-run [keeps the original actor](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), and the `/plan` gate reads the current head. Anyone with write access could push, then re-run an old `/plan`. This must be settled before v0.2 adds a credential.
 - **A fingerprint can confirm a guessed secret.** It hashes the plan's JSON, which holds [sensitive values in plain text](https://opentofu.org/docs/cli/commands/show/). Someone who knows the rest of the change could test guesses for a weak secret offline.
 
 ## Alternatives
@@ -382,7 +391,7 @@ Terraform 1.17.3 and OpenTofu 1.13.13 differ in three ways that matter here:
 
 ## Planned: Google Cloud access (v0.2)
 
-**Nothing in this section is built or tested.** It is the approved design for v0.2.
+**Only `modules/gcp-trust` is built, and nothing here has run live.** It is the approved design for v0.2.
 
 In v0.1, the workflow alone decides who may apply. In v0.2, Google also checks each sign-in, so a changed or misused workflow in another place gets no identity. Google cannot see the approval, the commit or the fingerprint. The gate still checks those.
 
@@ -408,7 +417,8 @@ assertion.repository_owner_id == '<owner id>' &&
 assertion.job_workflow_ref.split('@')[0] == '<owner>/iac-shared-workflows/.github/workflows/plan.yml' &&
 assertion.ref == 'refs/heads/main' &&
 (assertion.event_name == 'schedule' ||
- (assertion.event_name == 'issue_comment' && assertion.actor_id == '<owner id>'))
+ (assertion.event_name == 'issue_comment' && assertion.actor_id == '<owner id>')) &&
+assertion.run_attempt == '1'
 ```
 
 Pool `github-apply` accepts a token only when all of this holds:
@@ -418,10 +428,11 @@ assertion.repository_owner_id == '<owner id>' &&
 assertion.job_workflow_ref.split('@')[0] == '<owner>/iac-shared-workflows/.github/workflows/apply.yml' &&
 assertion.ref == 'refs/heads/main' &&
 assertion.event_name == 'issue_comment' &&
-assertion.actor_id == '<owner id>'
+assertion.actor_id == '<owner id>' &&
+assertion.run_attempt == '1'
 ```
 
-**As written, neither condition tells a re-run from a first run.** GitHub's token has a [`run_attempt` claim](https://docs.github.com/en/actions/reference/security/oidc) that could. See [Open questions](#open-questions).
+**Both conditions refuse a re-run**, by the token's [`run_attempt` claim](https://docs.github.com/en/actions/reference/security/oidc). This also covers a re-run that skips the gate.
 
 Each provider maps one custom attribute, beside the `google.subject` mapping that [Google requires](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines):
 
@@ -463,10 +474,11 @@ A consumer's caller also gains a weekly `schedule`, so drift checks start with v
 
 ## Open questions
 
+**Decided:** the gate and Google both refuse a re-run. `/plan` does not refuse a commit newer than the comment.
+
 | Question | Settle by |
 |---|---|
 | Should the repo admin bypass the approval rule? The `agent-safeguards` repo check fails on any bypass | The ruleset on `main` |
-| Should Google refuse a re-run, and should `/plan` refuse a commit newer than the comment? | v0.2 |
 | Does a comment run's token name the commenter as `actor_id`? | v0.2 |
 | What is the exact `job_workflow_ref` for a call pinned by SHA to a public workflow? | v0.2 |
 | Do the `attribute.target` mapping and its binding work as written? | v0.2 |
