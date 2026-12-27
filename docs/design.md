@@ -6,7 +6,7 @@
 | **Author and approver** | Kinski Wu |
 | **Approved** | 2026-12-24 |
 | **Code** | [`plan.yml`](../.github/workflows/plan.yml), [`apply.yml`](../.github/workflows/apply.yml), [`iac.yml`](../.github/workflows/iac.yml), [`selftest.yml`](../.github/workflows/selftest.yml) |
-| **Related** | [README](../README.md) and [setup](setup.md) for use, [threat model](threat-model.md) for every threat and control |
+| **Related** | [README](../README.md) and [setup](setup.md) for use, [threat model](threat-model.md) for every threat and control, [Google Cloud](google-cloud.md) for sign-in |
 
 ## Summary
 
@@ -248,7 +248,7 @@ The groups sit on the run job, not on the workflow. A stranger's comment therefo
 
 ### Drift
 
-On a `schedule` event, `plan.yml` fails when the root has changes. No caller uses this in v0.1, because local state is lost when a job ends.
+On a `schedule` event, `plan.yml` fails when the root has changes. It needs remote state, because local state is lost when a job ends. The [guide](google-cloud.md#the-weekly-check) schedules it weekly.
 
 ### Failures
 
@@ -327,6 +327,13 @@ The cost is that the setup steps repeat in both workflows. The self-test runs bo
 - The fingerprint covers Terraform actions, so an action that changed after the review is not applied.
 - Terragrunt is used in one consumer only, `iac-okta`.
 - The gate does not refuse comments posted through a GitHub App or token. This is a known limit.
+- The fingerprint covers only what changes, imports and deletes included. Ignoring named fields would tie it to one provider.
+- Public names, such as `GITHUB_OWNER`, stay out of the vendor secret.
+- A comment run is never re-run. `/plan` does not refuse a commit newer than the comment.
+- A consumer's trust root creates its state buckets and secrets. The module does not.
+- v0.2.0 is tagged after the [live tests](#live-tests) pass. Until then, `iac-infra` pins a `main` commit.
+- Private repos of the owner call this repo through its Actions access setting. Making it public is a separate decision.
+- No role bypasses the ruleset on `main`, because the `agent-safeguards` repo check fails on any bypass.
 
 **Proposed in the design, and approved with it:**
 
@@ -334,11 +341,10 @@ The cost is that the setup steps repeat in both workflows. The self-test runs bo
 - The three-job split, and the refusal of fork pull requests.
 - Two GitHub environments per target.
 - Tool versions from the consumer's `mise.toml`.
-- A ruleset bypass for the repo admin. It is an [open question](#open-questions) again, because a check in the `agent-safeguards` kit fails on it.
 
 ## Verification
 
-Every live and self-test run uses the [test fixtures](../tests/fixture), which hold only `terraform_data` resources.
+Every live and self-test run of a plan or apply uses the [test fixtures](../tests/fixture), which hold only `terraform_data` resources.
 
 | Claim | Evidence | Result |
 |---|---|---|
@@ -354,9 +360,32 @@ Every live and self-test run uses the [test fixtures](../tests/fixture), which h
 | `/plan` and `/apply` comments work with each tool: `alpha` on OpenTofu, `beta` on Terraform | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 | Passed |
 | A command gets an eyes reaction | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 | Passed |
 | A stranger's comment on the public repo is ignored | A comment from a second account | Not tested. The repo must be public first |
-| The repo admin can bypass the approval rule, and an agent App cannot | A ruleset on `main` | Not tested. No ruleset exists |
+| An agent App cannot merge without the owner's approval | A ruleset on `main` | Not tested. No ruleset exists |
+| The fingerprint names what changes, imports included | `tests/test_fingerprint.py`, offline. `selftest.yml`, jobs `plan-import` and `apply-import` | Passed |
+| A re-run of a comment command is refused | `tests/test_plan.py`, `tests/test_apply.py`, offline | Passed. Not run live |
+| Secret values are masked, and bad payloads export nothing | `tests/test_secret.py`, offline. `selftest.yml`, job `secret` | Passed, with a stub `gcloud` |
+| The trust conditions and bindings are as written | `tests/test_gcp_trust.py`, with a mocked provider and both tools | Passed. Not run against Google |
 
 The self-test calls the workflows on `push` and `pull_request`, where the gate checks no commenter and no approval. Before each tag, the owner therefore runs `/plan` and `/apply` on a pull request here. Nothing enforces that step.
+
+### Live tests
+
+**Google sign-in has not run against real Google Cloud.** These tests need a real project. The owner runs them in `iac-infra`, before v0.2.0 is tagged.
+
+| # | Test | Proves |
+|---|---|---|
+| 1 | Apply the trust root, then plan it again | Google accepts the conditions, the mappings and the bindings, and no changes are left |
+| 2 | `/plan github` replies with the imports | The right plan token gets in, the masked key signs in, and read-only bucket access is enough |
+| 3 | On that run, re-run only the run job | Google refuses a re-run that skips the gate |
+| 4 | From a throwaway branch, call `plan.yml` on `push` with the target `probe` and the real provider | Google refuses a wrong event and branch. Delete the branch and the environment `probe-plan` after |
+| 5 | The apply line works, and the next plan is clean | The right apply token gets in, and `roles/storage.objectUser` is enough. OpenTofu's docs [name Storage Object Admin](https://opentofu.org/docs/language/settings/backends/gcs/) |
+| 6 | Start the weekly check once by its schedule | A scheduled token gets in, and the plan is clean |
+| 7 | Apply a change to `archive_on_destroy` | Two sign-ins give one fingerprint on real repos |
+
+Two claims stay unproven even then:
+
+- Google's owner check on its own. The gate already stops a stranger's comment, so no such token reaches Google.
+- A plan token at the apply pool, and the reverse. The tests check the binding text only.
 
 ## Releases
 
@@ -365,7 +394,7 @@ The self-test calls the workflows on `push` and `pull_request`, where the gate c
 | v0.1 | Both workflows, the replies, the self-test and the docs | No cloud account |
 | v0.2 | Google sign-in, vendor secrets, `modules/gcp-trust`, and a `tool` input for Terraform. First consumer: `iac-infra` | A Google Cloud project |
 | v0.3 | The value `terragrunt` for `tool`, and a `policy_dir` input for Conftest. Consumer: `iac-okta` | Two Okta orgs |
-| v0.4 | `modules/github-repo` | Two GitHub Apps for settings |
+| v0.4 | `modules/github-repo` moves here from `iac-infra`, where it starts | Two GitHub Apps for settings |
 | v1.0 | No new features | Both consumers have run plan, apply and drift |
 
 - **Tags** are `vX.Y.Z` on `main`. A breaking input change is a major release.
@@ -433,15 +462,22 @@ assertion.actor_id == '<owner id>' &&
 assertion.run_attempt == '1'
 ```
 
+Both pools accept `main` only, so a consumer's default branch must be `main`.
+
 **Both conditions refuse a re-run**, by the token's [`run_attempt` claim](https://docs.github.com/en/actions/reference/security/oidc). This also covers a re-run that skips the gate.
 
-Each provider maps one custom attribute, beside the `google.subject` mapping that [Google requires](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines):
+Each provider maps `google.subject`, which [Google requires](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines), and one attribute for the bindings:
 
 ```
+google.subject = assertion.sub
 attribute.target = assertion.repository_id + ':' + assertion.environment
 ```
 
-Each service account is bound to one value of it. For target `staging`, the plan account gets `<repo id>:staging-plan` and the apply account gets `<repo id>:staging`.
+It also maps the six claims that the conditions use, each to an attribute of the same name. [`google-github-actions/auth` asks for this](https://github.com/google-github-actions/auth/blob/v3.1.0/README.md).
+
+Each service account is bound to one value of `attribute.target`. For target `staging`, the plan account gets `<repo id>:staging-plan` and the apply account gets `<repo id>:staging`.
+
+**The module owns the whole `roles/iam.workloadIdentityUser` role on each account.** It uses `google_service_account_iam_binding`, so an apply removes other members that hold the role without a condition.
 
 - **Two pools:** a principal identifier [names a pool and no provider](https://docs.cloud.google.com/iam/docs/principal-identifiers). One pool for both would let a plan token match an apply binding.
 - **Numeric IDs:** Google advises the `*_id` claims, which [cannot be reused](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines).
@@ -454,7 +490,7 @@ Vendor keys live only in Secret Manager. The job reads them at run time through 
 
 - One secret holds one JSON object of environment variables. JSON can carry a multi-line private key.
 - The job masks every value, then exports each key.
-- The self-test must prove that values are masked and bad keys are rejected.
+- The self-test proves the masks on a real runner, with a stub `gcloud`. `tests/test_secret.py` covers refused payloads.
 
 ### New inputs for Google Cloud
 
@@ -464,28 +500,25 @@ Vendor keys live only in Secret Manager. The job reads them at run time through 
 | `service_account` | The identity to act as |
 | `secret` | The Secret Manager version with the vendor credentials. Optional |
 
-A consumer's caller also gains a weekly `schedule`, so drift checks start with v0.2. Its environments are limited to `main`.
+A consumer's caller also gains a weekly `schedule`, so drift checks start with v0.2. Its environments are limited to `main`. The [guide](google-cloud.md) shows the whole setup.
 
 ### Consumers
 
 | Consumer | Tool | Targets | Notes |
 |---|---|---|---|
-| `iac-infra`, private | OpenTofu | `gcp-trust`, `gcp-main`, `github`, `atlas` | `gcp-trust` has no apply job. The owner applies it by hand |
+| `iac-infra`, private | OpenTofu | `github` | Its trust root is not a target. The owner applies it by hand |
 | `iac-okta`, public, from v0.3 | Terragrunt Stacks | `staging`, `production` | One target per stack. The fallback is one target per unit |
 
 ## Open questions
 
-**Decided:** the gate and Google both refuse a re-run. `/plan` does not refuse a commit newer than the comment.
+| Question | Answer now | Settled by |
+|---|---|---|
+| Does a comment run's token name the commenter as `actor_id`? | GitHub's docs say the actor [triggered the run](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts). They do not name comments | Live test 2 |
+| What is `job_workflow_ref` for a call pinned by SHA? | The path, `@`, then the ref. The docs show no such token. The condition drops everything after `@` | Live test 2 |
+| Do the `attribute.target` mapping and its binding work? | Google documents [the binding's form](https://docs.cloud.google.com/iam/docs/principal-identifiers), and nothing on a colon in the value | Live tests 1 and 2 |
+| Do both conditions accept the right token and refuse the wrong ones? | Google documents [`split` for mappings](https://docs.cloud.google.com/iam/docs/workload-identity-federation), not for conditions | Live tests 1 to 6 |
+| Does Renovate bump a workflow pinned by SHA? | Yes, [if a version comment follows the SHA](https://docs.renovatebot.com/modules/manager/github-actions/). Renovate must be able to read this private repo | A look after v0.2.0 is tagged |
+| Can Terragrunt Stacks units plan and apply with saved plans? | Not known | v0.3 |
+| Which Terragrunt and OpenTofu versions work together? | Not known | v0.3 |
 
-| Question | Settle by |
-|---|---|
-| Should the repo admin bypass the approval rule? The `agent-safeguards` repo check fails on any bypass | The ruleset on `main` |
-| Does a comment run's token name the commenter as `actor_id`? | v0.2 |
-| What is the exact `job_workflow_ref` for a call pinned by SHA to a public workflow? | v0.2 |
-| Do the `attribute.target` mapping and its binding work as written? | v0.2 |
-| Do both pool conditions accept the right token and refuse the wrong ones? | v0.2 |
-| Does Renovate bump a workflow pinned by SHA? | v0.2 |
-| Can Terragrunt Stacks units plan and apply with saved plans? | v0.3 |
-| Which Terragrunt and OpenTofu versions work together? | v0.3 |
-
-**TL;DR:** the owner plans and applies from pull request comments. Reading the diff guards against bad code, and the fingerprint guards against change since the review. v0.1 is built and proven on test fixtures only; Google credentials arrive in v0.2.
+**TL;DR:** the owner plans and applies from pull request comments. Reading the diff guards against bad code, and the fingerprint guards against change since the review. v0.2 is built and not released, and its Google sign-in has not run live.
