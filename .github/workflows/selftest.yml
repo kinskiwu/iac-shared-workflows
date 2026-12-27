@@ -199,6 +199,67 @@ jobs:
           # The message both tools print when the state serial moved since the plan.
           grep -F "Saved plan is stale" "$log"
 
+  # Proves the secret step on a real runner, with a stub gcloud and made-up values.
+  secret:
+    name: secret
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the workflow that holds the step
+    concurrency:
+      group: selftest-secret-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    outputs:
+      masked: ${{ steps.read.outputs.masked }}
+      line: ${{ steps.read.outputs.line }}
+      plain: ${{ steps.read.outputs.plain }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.6
+          cache: false
+      - env:
+          SECRET: projects/selftest/secrets/made-up/versions/latest
+          PAYLOAD: '{"GITHUB_APP_ID":"made-up-app-id","GITHUB_APP_PEM_FILE":"made-up-line-one\\nmade-up-line-two"}'
+        run: |
+          set -euo pipefail
+
+          script="$RUNNER_TEMP/secret.sh"
+          yq -r '.jobs.run.steps[] | select(.id == "secret") | .run' .github/workflows/plan.yml >"$script"
+          mkdir "$RUNNER_TEMP/stub"
+          cat >"$RUNNER_TEMP/stub/gcloud" <<'STUB'
+          #!/bin/sh
+          printf '%s' "$PAYLOAD"
+          STUB
+          chmod +x "$RUNNER_TEMP/stub/gcloud"
+          export PATH="$RUNNER_TEMP/stub:$PATH"
+
+          bash -e "$script"
+
+          # Its output goes to a file, so the expected error does not annotate the run.
+          if PAYLOAD='{"PATH":"made-up"}' GITHUB_ENV="$RUNNER_TEMP/refused" bash -e "$script" >"$RUNNER_TEMP/refused.log"; then
+            echo "::error::The secret step took a refused name"
+            exit 1
+          fi
+          grep -qF "holds a name that is not allowed" "$RUNNER_TEMP/refused.log"
+          [[ ! -s $RUNNER_TEMP/refused ]]
+      - id: read
+        run: |
+          set -euo pipefail
+
+          [[ $GITHUB_APP_ID == made-up-app-id ]]
+          # GitHub drops a job output that holds a masked value.
+          echo "masked=$GITHUB_APP_ID" >>"$GITHUB_OUTPUT"
+          # One line of the key alone, which only the line mask hides.
+          line=${GITHUB_APP_PEM_FILE##*\\n}
+          [[ $line == made-up-line-two ]]
+          echo "line=$line" >>"$GITHUB_OUTPUT"
+          echo "plain=ok" >>"$GITHUB_OUTPUT"
+
   verdict:
     name: verdict
     needs:
@@ -214,6 +275,7 @@ jobs:
       - plan-import
       - apply-import
       - saved-plan
+      - secret
     # A failed job must fail this job, because a skipped check counts as passing.
     if: >-
       !cancelled() &&
@@ -240,6 +302,9 @@ jobs:
           OTHERS: >-
             ${{ needs.plan-terraform-only.outputs.outcome }}
             ${{ needs.plan-import.outputs.outcome }} ${{ needs.apply-import.outputs.outcome }}
+          SECRET_MASKED: ${{ needs.secret.outputs.masked }}
+          SECRET_LINE: ${{ needs.secret.outputs.line }}
+          SECRET_PLAIN: ${{ needs.secret.outputs.plain }}
         run: |
           set -euo pipefail
 
@@ -251,3 +316,4 @@ jobs:
           [[ $OTHERS == "changes changes applied" ]]
           [[ -n $TOFU_A && $TOFU_A == "$TOFU_B" ]]
           [[ -n $TERRAFORM_A && $TERRAFORM_A == "$TERRAFORM_B" ]]
+          [[ -z $SECRET_MASKED && -z $SECRET_LINE && $SECRET_PLAIN == ok ]]
