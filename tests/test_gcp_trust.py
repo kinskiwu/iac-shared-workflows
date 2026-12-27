@@ -20,11 +20,14 @@ class GcpTrustTest(unittest.TestCase):
                     ignore=shutil.ignore_patterns(".terraform", ".terraform.lock.hcl"),
                 )
 
-                for command in (("init", "-input=false"), ("test",)):
+                for command in (("init", "-input=false"), ("test", "-no-color")):
                     result = subprocess.run(
                         (tool, f"-chdir={copy}", *command), capture_output=True, text=True
                     )
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+                # A module with no tests also exits 0.
+                self.assertRegex(result.stdout, r"[1-9]\d* passed, 0 failed")
 
 
 if __name__ == "__main__":
