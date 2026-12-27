@@ -342,7 +342,7 @@ The cost is that the setup steps repeat in both workflows. The self-test runs bo
 - A comment run is never re-run. `/plan` does not refuse a commit newer than the comment.
 - A consumer's trust root creates its state buckets and secrets. The module does not.
 - v0.2.0 is tagged after the [live tests](#live-tests) pass. Until then, `iac-infra` pins a `main` commit.
-- Private repos of the owner call this repo through its Actions access setting. Making it public is a separate decision.
+- This repo becomes public once v0.2 is complete. Until then, the owner's private repos call it through its Actions access setting.
 - No role bypasses the ruleset on `main`, because the `agent-safeguards` repo check fails on any bypass.
 
 **Proposed in the design, and approved with it:**
@@ -409,7 +409,7 @@ Two claims stay unproven even then:
 | v1.0 | No new features | Both consumers have run plan, apply and drift |
 
 - **Tags** are `vX.Y.Z` on `main`. A breaking input change is a major release.
-- **Consumers** pin each workflow by full commit SHA, with the version in a comment.
+- **Consumers** pin each workflow by full commit SHA, with the version in a comment. The commit [must be on `main`](setup.md#check-the-pinned-commit).
 - **Rollback:** a consumer pins the previous commit SHA again.
 
 ## Terraform support (v0.2)
