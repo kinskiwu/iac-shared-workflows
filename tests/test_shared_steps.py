@@ -7,34 +7,36 @@ from workflow_steps import load_workflow
 DESIGN = Path(__file__).parent.parent / "docs" / "design.md"
 
 
-def run_steps(workflow: str) -> dict[str, dict]:
-    """The run job's steps, named by id or by the action they use."""
+def run_steps(workflow: str) -> list[tuple[str, dict]]:
+    """The run job's steps, each named by its id or by the action it uses."""
     steps = load_workflow(workflow)["jobs"]["run"]["steps"]
-    return {step.get("id") or step["uses"].split("@")[0]: step for step in steps}
+    return [(step.get("id") or step["uses"].split("@")[0], step) for step in steps]
 
 
 class SharedStepsTest(unittest.TestCase):
     def test_the_run_jobs_hold_the_same_steps(self) -> None:
-        plan, apply = run_steps("plan.yml"), run_steps("apply.yml")
-        *shared, plan_only = plan
-        *also_shared, apply_only = apply
+        *plan, (plan_only, _) = run_steps("plan.yml")
+        *apply, (apply_only, _) = run_steps("apply.yml")
 
         self.assertEqual((plan_only, apply_only), ("drift", "apply"))
-        self.assertEqual(shared, also_shared)
-        for name in shared:
+        self.assertEqual([name for name, _ in plan], [name for name, _ in apply])
+        for (name, first), (_, second) in zip(plan, apply):
             with self.subTest(name):
-                first, second = dict(plan[name]), dict(apply[name])
-                # Only an apply takes the state lock, and only a plan reports an outcome.
+                # Only an apply takes the state lock, and only plan.yml's plan step sets an outcome.
                 if name == "plan":
-                    self.assertNotEqual(first.pop("run"), second.pop("run"))
+                    scripts = first.pop("run"), second.pop("run")
+                    init, also_init = (re.findall(r".* init .*", script) for script in scripts)
+                    self.assertEqual(len(init), 1)
+                    self.assertEqual(init, also_init)
                 self.assertEqual(first, second)
 
     def test_the_design_shows_the_fingerprint_filter(self) -> None:
         documented = re.search(r"jq -cS '([^']+)'", DESIGN.read_text(encoding="utf-8")).group(1)
 
-        script = run_steps("plan.yml")["fingerprint"]["run"]
+        script = dict(run_steps("plan.yml"))["fingerprint"]["run"]
+        built = re.search(r"jq -cS '([^']+)'", script).group(1)
 
-        self.assertIn(" ".join(documented.split()), " ".join(script.split()))
+        self.assertEqual(documented.split(), built.split())
 
 
 if __name__ == "__main__":
