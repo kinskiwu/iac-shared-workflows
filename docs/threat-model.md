@@ -42,7 +42,9 @@ One person is the only approver and the only applier. That limit is accepted for
 
 **A live change to a setting that is not itself changing does not stop an apply.** A value known only after apply is compared as unknown, without its old value.
 
-**A delete of an object with an `id` is named by that ID only.** A live change to its settings does not stop the delete. A delete of an object without an `id` is named by all its settings.
+**A delete of an object with an `id` is named by that ID only.** A live change to its settings does not stop the delete. A plain delete or forget of an object without an `id` is named by all its settings.
+
+**A replace of an object without an `id` is named by its address and changing settings only.** A swapped object there can go unnoticed.
 
 **A fingerprint can confirm a guessed secret.** It is a hash of the changes, sensitive values included. Someone who knows the rest of the change can test guesses for a weak secret offline.
 

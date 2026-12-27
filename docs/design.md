@@ -109,6 +109,7 @@ The comparison also has costs:
 - **It covers only what changes.** A move or an output edit keeps the same fingerprint.
 - **It ignores a setting that is not changing.** A live change to such a setting does not stop an apply.
 - **A delete of an object with an `id` is named by that ID only.** A live change to its settings does not stop the delete.
+- **A delete of an object without an `id` compares every setting.** A setting that two sign-ins read differently, such as `etag`, refuses that apply every time.
 - **It cannot show unknown values.** A value marked "known after apply" is compared as unknown, without its old value.
 - **It needs a repeatable plan.** A resource that uses `plantimestamp()` gets a new fingerprint on every run, so it can never be applied.
 - **Every apply takes three plans:** one to review, one to compare and one to confirm.
@@ -190,7 +191,8 @@ The fingerprint is the first 16 hex characters of a SHA-256. It covers these, in
 - each change's address and actions
 - the settings that change
 - each import's ID or identity
-- each deleted object's ID, or all its settings if it has no `id`
+- each object's `id`, if it has one
+- all settings of a plainly deleted or forgotten object without an `id`
 - the Terraform actions
 
 Unchanged settings stay out, because two sign-ins can read one differently. A GitHub repository's `etag` is an example.
