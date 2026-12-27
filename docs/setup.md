@@ -127,6 +127,18 @@ The workflows run OpenTofu unless you say otherwise. The `tool` input needs v0.2
 
 `tofu` and `terraform` are the only values that work.
 
+### Check the pinned commit
+
+**Pin only a commit that is on this repository's `main`.** Check it before you merge a new pin:
+
+```bash
+gh api repos/kinskiwu/iac-shared-workflows/compare/main...<commit sha> --jq .status
+```
+
+**Expected result:** `behind` or `identical`. With any other result, don't use the commit.
+
+GitHub warns that a commit SHA [can come from a fork](https://docs.github.com/en/actions/reference/security/secure-use). The Google sign-in checks can't tell a fork's commit from one on `main`.
+
 ## 5. Try it
 
 Merge the file into your default branch, because GitHub [only reads that copy](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment). Then open a pull request and comment `/plan`. You should see an eyes reaction, then one reply for each target.
@@ -135,4 +147,4 @@ If nothing happens, see [troubleshooting](troubleshooting.md#no-reply-at-all).
 
 ## Upgrade
 
-Read the [changelog](../CHANGELOG.md), then change both `uses:` lines to the new commit SHA and version. The next `/plan` after you merge uses the new version.
+Read the [changelog](../CHANGELOG.md), then [check the new commit](#check-the-pinned-commit). Change both `uses:` lines to its SHA and version. The next `/plan` after you merge uses the new version.

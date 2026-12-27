@@ -270,7 +270,7 @@ Each workflow takes three new inputs:
 | `service_account` | The target's `plan` or `apply` email from the `service_accounts` output |
 | `secret` | `projects/<project id>/secrets/<target>-plan/versions/latest`, or `<target>-apply` |
 
-**Replace `.github/workflows/iac.yml` with this.** Fill in the values in `<>`, then merge it into `main`.
+**Replace `.github/workflows/iac.yml` with this.** Fill in the values in `<>`. [Check the commit you pin](setup.md#check-the-pinned-commit), then merge the file into `main`.
 
 ```yaml
 name: iac
