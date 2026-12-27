@@ -2,7 +2,7 @@
 
 By the end, `/plan` signs in to Google Cloud and reads its vendor keys from Secret Manager.
 
-**This setup planned and applied in one real project.** The weekly check has not run there yet. The [live tests](design.md#live-tests) show each result.
+**This setup planned and applied in one real project.** The weekly check has not run on its schedule yet. The [live tests](verification.md#live-tests) show each result.
 
 ## Before you start
 
@@ -18,7 +18,7 @@ By the end, `/plan` signs in to Google Cloud and reads its vendor keys from Secr
 - A repo that is [set up](setup.md), with `main` as its default branch. Google accepts runs on `main` only.
 - [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) 1.13 or later, `gcloud`, `gh` and `jq`.
 - A Google Cloud billing account.
-- A commit on this repo's `main` that has the Google Cloud inputs. v0.2 isn't released.
+- The commit SHA of the [v0.2.0 tag](setup.md#4-add-the-workflow) or a later one.
 
 The examples use one target, `github`, which manages GitHub settings in the folder `github/`. Its keys come from two GitHub Apps: a read-only one for plan, and another for apply.
 
@@ -271,7 +271,7 @@ The sign-in [writes a `gha-creds-*.json` file](https://github.com/google-github-
 
 ## 5. Add the inputs to your caller
 
-Each workflow takes three new inputs:
+Each workflow takes three optional inputs:
 
 | Input | Value |
 |---|---|
@@ -305,7 +305,7 @@ jobs:
       contents: read # check out the planned commit
       id-token: write # token for the plan identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # main
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.2.0
     with:
       target: ${{ matrix.target }}
       root: ${{ matrix.target }}
@@ -325,7 +325,7 @@ jobs:
       contents: read # check out the reviewed commit
       id-token: write # token for the apply identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # main
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.2.0
     with:
       target: ${{ matrix.target }}
       root: ${{ matrix.target }}
