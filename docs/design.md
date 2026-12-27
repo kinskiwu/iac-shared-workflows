@@ -29,8 +29,8 @@ Each risk therefore has its own control:
 
 | State | What it covers |
 |---|---|
-| Built, and run live | `/plan` and `/apply` with both tools, on this repo's test fixtures, which use built-in resources and local state |
-| Built, not run live | The drift check, the fork refusal, a stranger's comment, queued applies, the re-run refusal, Google Cloud sign-in, and reading a real secret |
+| Built, and run live | `/plan` and `/apply` with both tools, on this repo's test fixtures, which use built-in resources and local state. The re-run refusal, and ignoring an agent App's `/plan` |
+| Built, not run live | The drift check, the fork refusal, a stranger's comment, queued applies, Google Cloud sign-in, and reading a real secret |
 | Never tried | A provider from a registry, and a remote state backend with a lock |
 | Planned | Terragrunt in v0.3 |
 
@@ -175,7 +175,7 @@ A recognised command gets an eyes reaction, which is why the gate holds `pull-re
 
 A gate refusal leaves the run green. Comment runs report on the default branch, so a red run would mark it as broken.
 
-A re-run of a comment command never plans or applies again. None of this has run live.
+A re-run of a comment command never plans or applies again. The first two refusals have run live. Google's has not.
 
 1. The gate refuses it.
 2. A re-run of only the run job skips the gate. That job's first step then fails, before any checkout.
@@ -369,10 +369,11 @@ Every live and self-test run of a plan or apply uses the [test fixtures](../test
 | `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15 | Passed, before the replies were reworded and the reaction was added |
 | `/plan` and `/apply` comments work with each tool: `alpha` on OpenTofu, `beta` on Terraform | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 | Passed |
 | A command gets an eyes reaction | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 | Passed |
+| An agent App's `/plan` comment gets no plan and no reply | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/45 | Passed |
 | A stranger's comment on the public repo is ignored | A comment from a second account | Not tested. The repo must be public first |
 | An agent App cannot merge without the owner's approval | A ruleset on `main` | Not tested. No ruleset exists |
 | The fingerprint names what changes, imports included | `tests/test_fingerprint.py`, offline. `selftest.yml`, jobs `plan-import` and `apply-import` | Passed |
-| A re-run of a comment command is refused | `tests/test_plan.py`, `tests/test_apply.py`, offline | Passed. Not run live |
+| A re-run of a comment command is refused | `tests/test_plan.py`, `tests/test_apply.py`, offline. Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/45: a whole plan run, and only the run job of an apply | Passed. Google's own refusal has not run |
 | Secret values are masked, and bad payloads export nothing | `tests/test_secret.py`, offline. `selftest.yml`, job `secret` | Passed, with a stub `gcloud` and made-up values. A real runner masked them, and withheld an output that held one, or one line of the key |
 | The trust conditions and bindings are as written | `tests/test_gcp_trust.py`, with a mocked provider and both tools | Passed. Not run against Google |
 
