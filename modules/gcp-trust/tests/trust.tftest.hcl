@@ -1,7 +1,7 @@
 mock_provider "google" {
   # The provider checks this format, which a random mocked value does not have.
   mock_resource "google_service_account" {
-    defaults = { name = "projects/example-project/serviceAccounts/mock@example-project.iam.gserviceaccount.com" }
+    defaults = { name = "projects/example-project/serviceAccounts/mock-account@example-project.iam.gserviceaccount.com" }
   }
 }
 
@@ -49,8 +49,14 @@ run "conditions" {
       provider.workload_identity_pool_provider_id == "github" &&
       provider.oidc[0].issuer_uri == "https://token.actions.githubusercontent.com" &&
       provider.attribute_mapping == tomap({
-        "google.subject"   = "assertion.sub"
-        "attribute.target" = "assertion.repository_id + ':' + assertion.environment"
+        "google.subject"                = "assertion.sub"
+        "attribute.target"              = "assertion.repository_id + ':' + assertion.environment"
+        "attribute.repository_owner_id" = "assertion.repository_owner_id"
+        "attribute.job_workflow_ref"    = "assertion.job_workflow_ref"
+        "attribute.ref"                 = "assertion.ref"
+        "attribute.event_name"          = "assertion.event_name"
+        "attribute.actor_id"            = "assertion.actor_id"
+        "attribute.run_attempt"         = "assertion.run_attempt"
       })
     ])
     error_message = "A pool or provider has the wrong name, issuer or mapping."
@@ -74,6 +80,16 @@ run "conditions_use_the_given_workflows_repository" {
 }
 
 run "bindings" {
+  override_resource {
+    target = google_iam_workload_identity_pool_provider.github["plan"]
+    values = { name = "projects/9/locations/global/workloadIdentityPools/github-plan/providers/github" }
+  }
+
+  override_resource {
+    target = google_iam_workload_identity_pool_provider.github["apply"]
+    values = { name = "projects/9/locations/global/workloadIdentityPools/github-apply/providers/github" }
+  }
+
   override_resource {
     target = google_iam_workload_identity_pool.github["plan"]
     values = { name = "projects/9/locations/global/workloadIdentityPools/github-plan" }
@@ -154,8 +170,8 @@ run "bindings" {
 
   assert {
     condition = output.workload_identity_providers == {
-      plan  = google_iam_workload_identity_pool_provider.github["plan"].name
-      apply = google_iam_workload_identity_pool_provider.github["apply"].name
+      plan  = "projects/9/locations/global/workloadIdentityPools/github-plan/providers/github"
+      apply = "projects/9/locations/global/workloadIdentityPools/github-apply/providers/github"
     }
     error_message = "The workload_identity_providers output is wrong."
   }
@@ -199,4 +215,44 @@ run "inputs_refuse_a_non_numeric_repository_id" {
   }
 
   expect_failures = [var.targets]
+}
+
+run "inputs_refuse_a_quote_in_owner_id" {
+  command = plan
+
+  variables {
+    owner_id = "1' || true || '1"
+  }
+
+  expect_failures = [var.owner_id]
+}
+
+run "inputs_refuse_a_quote_in_repository_id" {
+  command = plan
+
+  variables {
+    targets = { github = { repository_id = "1' || true || '1" } }
+  }
+
+  expect_failures = [var.targets]
+}
+
+run "inputs_refuse_a_quote_as_workflows_repository" {
+  command = plan
+
+  variables {
+    workflows_repository = "x' || true || 'x"
+  }
+
+  expect_failures = [var.workflows_repository]
+}
+
+run "inputs_refuse_a_quote_inside_workflows_repository" {
+  command = plan
+
+  variables {
+    workflows_repository = "a/b' || true || 'a/b"
+  }
+
+  expect_failures = [var.workflows_repository]
 }

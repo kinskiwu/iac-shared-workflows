@@ -20,6 +20,10 @@ locals {
     EOT
   }
 
+  # Google asks for a mapping of every claim a condition reads.
+  # https://github.com/google-github-actions/auth
+  condition_claims = ["repository_owner_id", "job_workflow_ref", "ref", "event_name", "actor_id", "run_attempt"]
+
   # Keyed by service account ID. The environments are the ones plan.yml and apply.yml name.
   accounts = merge([
     for target, config in var.targets : {
@@ -43,10 +47,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.github[each.key].workload_identity_pool_id
   workload_identity_pool_provider_id = "github"
   attribute_condition                = each.value
-  attribute_mapping = {
-    "google.subject"   = "assertion.sub"
-    "attribute.target" = "assertion.repository_id + ':' + assertion.environment"
-  }
+  attribute_mapping = merge(
+    {
+      "google.subject"   = "assertion.sub"
+      "attribute.target" = "assertion.repository_id + ':' + assertion.environment"
+    },
+    { for claim in local.condition_claims : "attribute.${claim}" => "assertion.${claim}" },
+  )
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -60,7 +67,7 @@ resource "google_service_account" "target" {
   account_id = each.key
 }
 
-# A binding, not a member: an apply removes anyone else who was given this role on the account.
+# A binding, not a member: an apply removes others who hold this role without an IAM condition.
 resource "google_service_account_iam_binding" "target" {
   for_each = local.accounts
 

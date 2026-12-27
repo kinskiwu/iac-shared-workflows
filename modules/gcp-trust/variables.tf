@@ -17,6 +17,12 @@ variable "workflows_repository" {
   type        = string
   default     = "kinskiwu/iac-shared-workflows"
   description = "The owner/name of the repo that holds plan.yml and apply.yml."
+
+  # The value goes into both trust conditions.
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", var.workflows_repository))
+    error_message = "workflows_repository must be owner/name."
+  }
 }
 
 variable "targets" {
