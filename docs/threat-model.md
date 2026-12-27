@@ -13,26 +13,24 @@ What can go wrong when a comment runs a pull request's code, and what stops it. 
 | The owner | Run `/plan` and `/apply` |
 | The owner's agents and bots | Open pull requests, which start the repo's tests. Their `/plan` and `/apply` comments are ignored |
 | Anyone else | Comment, and be ignored. On a public repo, a pull request from their fork can start the repo's tests |
-| Another account, once this repo is public | Call these workflows from its own repos, on its own account. It gets no access to the owner's |
+| Another account | Call these workflows from its own repos, on its own account. It gets no access to the owner's |
 
 - **Tests from a fork** get [a read-only token](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories). By default, GitHub [asks for approval first](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) for a first-time contributor.
 - **This repo's self-test** plans and applies the [test fixtures](../tests/fixture) with no comment. A bot's pull request can change those files, so its own code runs there. The trust conditions refuse such a run. The self-test skips forks.
 - **A schedule** can run a plan with no comment, on the default branch only.
 
-Five gaps remain:
+Four gaps remain:
 
 - **A tool with the owner's login or token counts as the owner.** It could open a pull request and apply it with no approval. The owner accepts this. Check which account each agent's `gh` uses.
 - **Someone who can add workflow files can skip the comment.** A workflow they write can call `apply.yml` on `push`, where nothing checks who asked. Google refuses that run, for a caller that signs in.
 - **A schedule runs merged code with the plan identity.** Where the default branch needs no approval, anyone who can merge can run code there that the owner never read. The [setup guide](setup.md#3-protect-your-default-branch) asks for one approval.
 - **The caller must keep `types: [created]`.** Anyone with write access can [edit the owner's comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/managing-disruptive-comments#editing-a-comment). Without that line, the edited comment runs, and the gate still sees the owner as its author.
-- **v0.1.0 does not refuse re-runs.** Anyone with write access can re-run the owner's command there. A re-run of `/plan` plans the newest commit, read or not.
 
 **Give each agent its own GitHub App, without the Workflows permission and without write access to Actions.**
 
 ## How to read the table
 
-- This page describes `main`. In v0.1.0, there is no Google sign-in, and the fingerprint covers every setting of a changed resource.
-- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). The right runs signed in live, and the plan pool refused a `push` run from another branch. Its refusal of a re-run, and any refusal by the apply pool, have not run live.
+- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). [Verification](verification.md) says which controls have run live.
 - **OWASP** is the closest item in the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/top-10-for-agentic-applications-2026/): ASI02 Tool Misuse and Exploitation, ASI03 Identity and Privilege Abuse, ASI04 Agentic Supply Chain Vulnerabilities, ASI05 Unexpected Code Execution, ASI08 Cascading Failures, ASI09 Human-Agent Trust Exploitation.
 - A test name refers to [`tests/test_plan.py`](../tests/test_plan.py) or [`tests/test_apply.py`](../tests/test_apply.py). `mise run test` runs them.
 - A job name, such as `apply-stale`, refers to [`selftest.yml`](../.github/workflows/selftest.yml).
@@ -109,6 +107,6 @@ Anyone with write access can [re-run a workflow run](https://docs.github.com/en/
 2. A re-run of only the run job, or of failed jobs, can skip the gate. The run job's first step then fails, before any pull request code runs.
 3. Google refuses it again, for a caller that signs in. This refusal has not run live.
 
-**Old runs are not covered.** A run from before this refusal existed can be re-run for up to 30 days. Only Google's check applies to it.
+**v0.1.0 does not refuse re-runs, so upgrade from it.** A run it started can still be re-run for up to 30 days after that run.
 
 **TL;DR:** only the owner's comment runs `/plan` or `/apply`, if the caller keeps to the setup guide. Read the diff before you comment, because the code runs at once.

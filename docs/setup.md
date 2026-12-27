@@ -56,20 +56,14 @@ Name them `<target>-plan` and `<target>`. For each one:
 **Limit each agent's [GitHub App permissions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app):**
 
 - Leave out **Workflows**, so it can't edit workflow files.
-- Don't give it write access to **Actions**, so it can't re-run your commands. v0.1.0 doesn't refuse a re-run.
+- Don't give it write access to **Actions**, so it can't re-run your commands.
 
 ## 4. Add the workflow
 
-**If the workflows repository is private, first open it to your other private repos.** Skip this once it's public.
-
-1. In the workflows repository, open **Settings > Actions > General**.
-2. Under **Access**, choose [**Accessible from repositories owned by** your user](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
-3. Select **Save**.
-
-**Get the commit SHA of the [v0.1.0 tag](https://github.com/kinskiwu/iac-shared-workflows/tags):**
+**Get the commit SHA of the [v0.2.0 tag](https://github.com/kinskiwu/iac-shared-workflows/tags):**
 
 ```bash
-gh api repos/kinskiwu/iac-shared-workflows/commits/v0.1.0 --jq .sha
+gh api repos/kinskiwu/iac-shared-workflows/commits/v0.2.0 --jq .sha
 ```
 
 **Save this as `.github/workflows/iac.yml`.** Replace `<commit sha>` with that SHA. Change the targets and folders to yours.
@@ -96,7 +90,7 @@ jobs:
       contents: read # check out the planned commit
       id-token: write # token for the plan identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.1.0
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.2.0
     with:
       target: ${{ matrix.target }}
       root: infra/${{ matrix.target }}
@@ -113,7 +107,7 @@ jobs:
       contents: read # check out the reviewed commit
       id-token: write # token for the apply identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.1.0
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.2.0
     with:
       target: ${{ matrix.target }}
       root: infra/${{ matrix.target }}
@@ -123,7 +117,7 @@ jobs:
 
 **Keep `types: [created]`.** Without it, someone with write access could edit your comment into a command.
 
-Keep the three permissions as they are. `id-token` is there for the v0.2 [Google Cloud sign-in](google-cloud.md), and v0.1 never uses it.
+Keep the three permissions as they are. `id-token` is there for the optional [Google Cloud sign-in](google-cloud.md).
 
 ### Check the pinned commit
 
@@ -162,7 +156,7 @@ Put the command first, in lowercase, in a new comment. Edited comments don't cou
 
 ## Use Terraform
 
-OpenTofu is the default. The `tool` input needs v0.2, so it doesn't work with the v0.1.0 commit.
+OpenTofu is the default. To use Terraform for a target:
 
 1. In step 1, pin `terraform` instead of `opentofu`:
 
