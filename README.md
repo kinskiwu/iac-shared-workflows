@@ -32,7 +32,7 @@ Paste the last line back as a new comment to apply it. The two codes are the com
 It plans and applies code that needs no credentials, such as the [test fixtures](tests/fixture). It's enough to try the whole flow. It isn't ready for real infrastructure:
 
 - Google Cloud sign-in and vendor secrets are built for v0.2, which isn't released. Sign-in hasn't run against real Google Cloud.
-- It keeps no state between runs unless your code sets up a backend it can reach without a credential.
+- It keeps no state between runs unless your code sets up a remote backend. The v0.2 sign-in can reach one in [Google Cloud](docs/google-cloud.md).
 - It runs OpenTofu unless you [choose Terraform](docs/setup.md#use-terraform), which needs v0.2. Terragrunt is planned for v0.3.
 
 ## Before you use it
@@ -75,6 +75,7 @@ If a reply isn't what you expected, or you don't get one, see [troubleshooting](
 
 ## Learn more
 
+- [Google Cloud](docs/google-cloud.md): sign in with no stored key, and load vendor keys
 - [Design](docs/design.md): how it works, what's tested, what comes next and why I didn't use Atlantis
 - [Threat model](docs/threat-model.md): what can go wrong and what stops it
 - [Changelog](CHANGELOG.md): what each release changes
