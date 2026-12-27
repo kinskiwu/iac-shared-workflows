@@ -4,7 +4,7 @@ This module decides which GitHub runs Google Cloud accepts. It creates:
 
 - Pools `github-plan` and `github-apply`, each with one provider named `github`.
 - Service accounts `<target>-plan` and `<target>-apply` for each target.
-- One `roles/iam.workloadIdentityUser` binding per account. An apply removes other members of that role.
+- One `roles/iam.workloadIdentityUser` binding per account. An apply removes other members that hold the role without an IAM condition.
 
 It grants no other role and creates no key. Grant each account its bucket and secret roles in your own root.
 
@@ -17,7 +17,7 @@ It grants no other role and creates no key. Grant each account its bucket and se
 ## You need
 
 - OpenTofu or Terraform 1.13 or later, and `hashicorp/google` 8.0 or later.
-- A Google Cloud project with the `iam`, `iamcredentials` and `sts` APIs enabled.
+- A Google Cloud project with the `cloudresourcemanager`, `iam`, `iamcredentials` and `sts` APIs enabled.
 
 ## Example
 
