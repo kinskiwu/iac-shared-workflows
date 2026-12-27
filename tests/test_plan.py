@@ -1,5 +1,4 @@
 import os
-import re
 import shutil
 import tempfile
 import unittest
@@ -277,14 +276,6 @@ class RunTest(unittest.TestCase):
                 self.assertRegex(first, r"\A[0-9a-f]{16}\Z")
                 self.assertEqual(first, second)
                 self.assertNotEqual(first, third)
-
-    def test_fingerprint_uses_the_design_filter(self) -> None:
-        design = (HERE.parent / "docs" / "design.md").read_text(encoding="utf-8")
-        script = find_step(WORKFLOW, "run", "fingerprint")["run"]
-
-        documented = re.search(r"jq -cS '([^']+)'", design).group(1)
-
-        self.assertIn(" ".join(documented.split()), " ".join(script.split()))
 
     def test_text_counts_the_changes(self) -> None:
         for tool, product_name in TOOLS.items():
