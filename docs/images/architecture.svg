@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1034" width="880" height="1034" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1066" width="880" height="1066" role="img" aria-labelledby="title desc">
   <title id="title">The parts and how they connect</title>
   <desc id="desc">You comment on a pull request, which starts iac.yml in your repo. It calls plan.yml or apply.yml in iac-shared-workflows. Each has three jobs: a gate that checks the comment, a run job that runs the pull request&#x27;s code, and a report job that replies on the pull request, also when the gate refuses. The run job can sign in to Google Cloud. There, modules/gcp-trust creates a plan identity and an apply identity. The first reads the state and vendor keys, and the second also writes the state. A plan reads what you manage, and an apply changes it.</desc>
   <style>
@@ -42,7 +42,7 @@
   <defs>
     <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10Z"/></marker>
   </defs>
-  <rect class="card" x="0.5" y="0.5" width="879" height="1033" rx="10"/>
+  <rect class="card" x="0.5" y="0.5" width="879" height="1065" rx="10"/>
   <rect class="person" x="270" y="24" width="340" height="62" rx="14"/>
   <circle class="face" cx="297" cy="47" r="6"/>
   <path class="face" d="M286 66a11 10 0 0 1 22 0Z"/>
@@ -100,7 +100,7 @@
   <text class="label start" x="100" y="300">reply</text>
   <path class="arrow" d="M790 500L790 172"/>
   <text class="label end" x="780" y="300">reply</text>
-  <rect class="area" x="16" y="700" width="848" height="196" rx="8"/>
+  <rect class="area" x="16" y="700" width="848" height="228" rx="8"/>
   <text class="group" x="32" y="725">Google Cloud</text>
   <text class="note" x="32" y="745">optional</text>
   <path class="arrow" d="M310 608L310 726"/>
@@ -113,18 +113,19 @@
   <rect class="box" x="450" y="726" width="240" height="62" rx="4"/>
   <text class="title" x="570" y="752.5">Apply identity</text>
   <text class="line" x="570" y="772.5">from modules/gcp-trust</text>
-  <path class="arrow" d="M310 788L310 832"/>
-  <text class="label end" x="300" y="814">reads</text>
-  <path class="arrow" d="M570 788L570 832"/>
-  <text class="label start" x="580" y="814">reads, and writes the state</text>
-  <rect class="box" x="190" y="832" width="500" height="48" rx="4"/>
-  <text class="title" x="440" y="861">State and vendor keys</text>
-  <path class="arrow" d="M310 880L310 942"/>
-  <text class="label end" x="300" y="923">reads</text>
-  <path class="arrow" d="M570 880L570 942"/>
-  <text class="label start" x="580" y="923">changes</text>
-  <rect class="box" x="190" y="942" width="500" height="44" rx="4"/>
-  <text class="title" x="440" y="969">What you manage</text>
-  <rect class="code" x="24" y="1002" width="22" height="16" rx="3"/>
-  <text class="note" x="56" y="1015">Runs the pull request's code</text>
+  <path class="arrow" d="M310 788L310 833"/>
+  <text class="label end" x="300" y="814.5">reads</text>
+  <path class="arrow" d="M570 788L570 833"/>
+  <text class="label start" x="580" y="814.5">reads, and writes the state</text>
+  <path class="box" d="M190 839V901A250 9 0 0 0 690 901V839"/>
+  <ellipse class="box" cx="440" cy="839" rx="250" ry="9"/>
+  <text class="title" x="440" y="882">State and vendor keys</text>
+  <path class="arrow" d="M310 910L310 974"/>
+  <text class="label end" x="300" y="955">reads</text>
+  <path class="arrow" d="M570 910L570 974"/>
+  <text class="label start" x="580" y="955">changes</text>
+  <rect class="box" x="190" y="974" width="500" height="44" rx="4"/>
+  <text class="title" x="440" y="1001">What you manage</text>
+  <rect class="code" x="24" y="1034" width="22" height="16" rx="3"/>
+  <text class="note" x="56" y="1047">Runs the pull request's code</text>
 </svg>
