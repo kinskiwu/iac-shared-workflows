@@ -2,5 +2,6 @@
   "extends": [
     "config:recommended",
     "github>kinskiwu/agent-safeguards//renovate/default#v0.16.0"
-  ]
+  ],
+  "minimumReleaseAge": "14 days"
 }
