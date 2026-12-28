@@ -52,7 +52,7 @@ The design shows [what each job can touch](docs/design.md#2-split-each-command-i
 
 **Follow [Set up a repo](docs/setup.md) to get your first `/plan` reply.**
 
-The current setup accepts commands from the repo owner. For teams, adapt command authorization and review checks to approved users, [GitHub teams](https://docs.github.com/en/organizations/organizing-members-into-teams/about-teams), or other groups.
+The current setup accepts commands from the repo owner. For teams, adapt command authorization and review checks in your own copy of the workflows. They can accept approved users, [GitHub teams](https://docs.github.com/en/organizations/organizing-members-into-teams/about-teams), or other groups.
 
 If you use Google Cloud, adapt its trust rules too. See [authorization decisions](docs/design.md#who-may-apply).
 

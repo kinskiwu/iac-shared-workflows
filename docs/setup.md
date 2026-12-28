@@ -4,7 +4,7 @@ Get your first `/plan` reply on a pull request. Read [Before you use it](#before
 
 You need:
 
-- A personal-account repo for the current owner-only authorization. Team use requires [adapting the checks](design.md#who-may-apply).
+- A personal-account repo for the current owner-only authorization. In an organization's repo, the owner check never passes, so comments get no reply. Team use requires [adapting the checks](design.md#who-may-apply).
 - OpenTofu or Terraform code. Use remote state for real resources; runs keep no local state.
 - GitHub Pro for private repos, for [environment branch limits](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
 
