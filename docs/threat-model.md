@@ -12,10 +12,10 @@ Threats, controls and accepted risks when comments run pull request code. OWASP 
 |---|---|
 | The owner | Run `/plan` and `/apply` |
 | The owner's agents and bots | Open pull requests and trigger tests. Their `/plan` and `/apply` comments are ignored |
-| Anyone else | Comment, and be ignored. On a public repo, a pull request from their fork can start the repo's tests |
+| Anyone else | Comment, and be ignored. They can't open a pull request here |
 | Another account | Call these workflows from its own repos, on its own account. It gets no access to the owner's |
 
-- **Tests from a fork** get [a read-only token](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories). By default, GitHub [asks for approval first](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) for a first-time contributor.
+- **Tests from a fork** can't be started by an outsider here, because [only collaborators can open pull requests](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/disabling-pull-requests). Set the same limit on your own public repo, or anyone's fork can start its tests. Those runs get [a read-only token](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories). By default, GitHub [asks for approval first](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) for a first-time contributor.
 - **This repo's self-test** plans and applies the [test fixtures](../tests/fixture) with no comment. A bot's pull request can change those files, so its own code runs there. The trust conditions refuse such a run. The self-test skips forks.
 - **A schedule** can run a plan with no comment, on the default branch only.
 
