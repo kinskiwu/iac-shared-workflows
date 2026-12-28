@@ -4,6 +4,42 @@ My coding agents write infrastructure code, and I'm the one who reviews and appl
 
 So I built two GitHub Actions workflows that any of my repos can call. One runs [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) plan from a comment, and the other runs apply. They're made for one person who owns their repos. If that's you too, feel free to use them.
 
+## How it works
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#ffffff','primaryTextColor':'#1f2328','primaryBorderColor':'#57606a','lineColor':'#7d8590','clusterBkg':'#eef1f4','clusterBorder':'#7d8590','titleColor':'#1f2328','edgeLabelBackground':'#eef1f4','useGradient':false,'dropShadow':'none'},'themeCSS':'.edgeLabel rect, .edgeLabel .background {opacity: 1 !important; fill-opacity: 1 !important;}','flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
+flowchart TB
+    subgraph card[" "]
+        ask(["Owner reads the code change<br/>and comments /plan"])
+        plan["Plan workflow works out what would change,<br/>without changing anything"]
+        reply["Reply shows the plan<br/>and an /apply line for exactly that plan"]
+        approve(["Owner reads the plan, approves,<br/>and comments the /apply line"])
+        gate{{"Check 1: is this commit the newest, up to date<br/>with main, and approved by the owner?"}}
+        again["Apply workflow plans again"]
+        same{{"Check 2: are the changes the same<br/>as in the plan the owner read?"}}
+        apply["Workflow makes the changes,<br/>then checks that none are left"]
+        merge(["Owner merges the pull request"])
+        stop["Stop: nothing is applied,<br/>and a reply says why"]
+
+        ask --> plan --> reply --> approve --> gate
+        gate -- "no" --> stop
+        same -- "no" --> stop
+        gate -- "yes" --> again --> same
+        same -- "yes" --> apply --> merge
+    end
+
+    classDef card fill:#ffffff,stroke:#d0d7de
+    classDef person fill:#fff3c4,stroke:#7a5c00,stroke-width:3px,color:#1f2328
+    classDef halt fill:#ffe3e0,stroke:#a40e26,stroke-width:2px,stroke-dasharray:6 4,color:#1f2328
+    class ask,approve,merge person
+    class stop halt
+    class card card
+```
+
+The rounded boxes are you, the repo's owner. The rest is automatic, and nobody else's comments count.
+
+**Two checks stop an apply you didn't review.** The first looks at the pull request: its newest commit, your approval, and no conflicts with the default branch. The second plans again, and stops if the changes differ from the ones you read.
+
 ## What it looks like
 
 Comment on a pull request:
