@@ -34,4 +34,3 @@ When reviewing code:
 - `docs/design.md` is the source of truth.
 - Keep workflow logic inline in `plan.yml` and `apply.yml`.
 - `tofu apply` runs only in GitHub Actions.
-- Open an issue before a branch, then name all three after it: branch `feat/apply-workflow`, PR title `Feat: Add the reusable apply workflow (#8)`, last line of the PR body `- [x] Closes #8`. The branch type is the commit type: `feat`, `fix`, `docs`, `ci`, `build` or `test`. When the app has named the branch `claude/...`, rename it with `git branch -m` before its first push.
