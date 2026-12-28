@@ -30,6 +30,19 @@ class SharedStepsTest(unittest.TestCase):
                     self.assertEqual(init, also_init)
                 self.assertEqual(first, second)
 
+    # modules/gcp-trust grants each identity by these environment names.
+    def test_the_run_jobs_name_their_environment_and_record_only_real_runs(self) -> None:
+        names = {"plan.yml": "${{ inputs.target }}-plan", "apply.yml": "${{ inputs.target }}"}
+        for workflow, name in names.items():
+            with self.subTest(workflow):
+                self.assertEqual(
+                    load_workflow(workflow)["jobs"]["run"]["environment"],
+                    {
+                        "name": name,
+                        "deployment": "${{ github.event_name == 'issue_comment' || github.event_name == 'schedule' }}",
+                    },
+                )
+
     def test_the_design_shows_the_fingerprint_filter(self) -> None:
         documented = re.search(r"jq -cS '([^']+)'", DESIGN.read_text(encoding="utf-8")).group(1)
 
