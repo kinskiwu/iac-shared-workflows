@@ -2,7 +2,7 @@
 
 Threats, controls and accepted risks when comments run pull request code. OWASP calls the main risk [Poisoned Pipeline Execution](https://owasp.github.io/www-project-top-10-ci-cd-security-risks/CICD-SEC-04-Poisoned-Pipeline-Execution).
 
-**Read the diff before authorizing a plan.**
+**Read the diff before authorizing a plan.** No software here can tell good code from bad. Your reading is the control.
 
 ## Who can run the workflows
 
