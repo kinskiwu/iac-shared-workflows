@@ -1,6 +1,6 @@
 # gcp-trust
 
-This module decides which GitHub runs Google Cloud accepts. It creates:
+This module decides which GitHub runs Google Cloud accepts. [A picture](../../docs/design.md#who-can-reach-what) shows how a run gets in, and the [Google Cloud guide](../../docs/google-cloud.md) shows the whole setup. It creates:
 
 - Pools `github-plan` and `github-apply`, each with one provider named `github`.
 - Service accounts `<target>-plan` and `<target>-apply` for each target.
