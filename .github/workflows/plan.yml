@@ -59,6 +59,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
           TOOL: ${{ inputs.tool }}
+          ACTION: ${{ github.event.action }}
           COMMENT: ${{ github.event.comment.body }}
           COMMENT_ID: ${{ github.event.comment.id }}
           COMMENTER: ${{ github.event.comment.user.id }}
@@ -97,7 +98,7 @@ jobs:
               ;;
           esac
 
-          [[ -n $COMMENTER && -n $OWNER && $COMMENTER == "$OWNER" ]] || decide false "" ""
+          [[ $ACTION == created && -n $COMMENTER && -n $OWNER && $COMMENTER == "$OWNER" ]] || decide false "" ""
 
           # read takes the first line only; IFS drops a Windows line ending.
           IFS=$' \t\r' read -ra words <<<"$COMMENT"

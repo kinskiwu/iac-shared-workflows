@@ -9,7 +9,7 @@ Most replies tell you what to do next. These need more.
 | `Plan failed` | The run has an error | Open the run and fix it. Push, then comment `/plan` |
 | `Provider dependency changes detected`, in the run | The lock file is missing or out of date | Run `tofu init` or `terraform init`, whichever the target uses. Commit the lock file |
 | `Apply stopped` | The changes differ from the ones you reviewed. Nothing was applied | Read the new plan. Comment its apply line if you agree |
-| `Apply failed` or `Apply cancelled` | Some changes may be live | Open the run, then comment `/plan` to see what's left |
+| `Apply failed` or `Apply cancelled` | Some changes may be live, unless the reply says the apply never started | Open the run, then comment `/plan` to see what's left |
 | `This is a re-run` | A re-run of a comment command never plans or applies | Comment the command again |
 | `Not mergeable` | The pull request is closed, merged or in conflict, or GitHub was still checking | See [Not mergeable](#not-mergeable) |
 | `Behind the default branch, or wrong base` | The branch is out of date, or targets another branch | Update the branch or change its base. Then plan, approve and apply again, because an update makes a new commit |

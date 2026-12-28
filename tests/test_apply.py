@@ -44,6 +44,7 @@ def gate(api: dict[str, object] | None = None, **changed: str) -> StepResult:
         "GITHUB_REPOSITORY": REPO,
         "GITHUB_SHA": MAIN,
         "GITHUB_RUN_ATTEMPT": "1",
+        "ACTION": "created",
         "TARGET": "alpha",
         "COMMENT": APPLY,
         "COMMENTER": str(OWNER),
@@ -78,7 +79,7 @@ def compare(response: object) -> dict[str, object]:
 
 
 def event(name: str, **changed: str) -> dict[str, str]:
-    return {"GITHUB_EVENT_NAME": name, "COMMENT": "", "PULL": ""} | changed
+    return {"GITHUB_EVENT_NAME": name, "ACTION": "", "COMMENT": "", "PULL": ""} | changed
 
 
 class GateTest(unittest.TestCase):
@@ -242,6 +243,9 @@ class GateTest(unittest.TestCase):
             "no commenter": {"COMMENTER": ""},
             "no owner": {"OWNER": ""},
             "neither": {"COMMENTER": "", "OWNER": ""},
+            "edited comment": {"ACTION": "edited"},
+            "deleted comment": {"ACTION": "deleted"},
+            "no action": {"ACTION": ""},
         }
         for name, inputs in strangers.items():
             with self.subTest(name):
@@ -318,6 +322,7 @@ class GateTest(unittest.TestCase):
 
         self.assertEqual(env["COMMENTER"], "${{ github.event.comment.user.id }}")
         self.assertEqual(env["COMMENT_ID"], "${{ github.event.comment.id }}")
+        self.assertEqual(env["ACTION"], "${{ github.event.action }}")
         self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
         self.assertEqual(
             env["DEFAULT_BRANCH"], "${{ github.event.repository.default_branch }}"
@@ -417,6 +422,7 @@ def reply(**changed: str) -> str:
         "REFUSAL": "",
         "RESULT": "success",
         "OUTCOME": "applied",
+        "STARTED": "true",
         "FINGERPRINT": NEW_FINGERPRINT,
         "IMPORT": "0",
         "ADD": "2",
@@ -491,13 +497,22 @@ class ReportTest(unittest.TestCase):
             "unknown outcome": ({"OUTCOME": "@everyone"}, "🔴 Apply failed"),
             "cancelled": ({"RESULT": "cancelled", "OUTCOME": ""}, "🟡 Apply cancelled"),
         }
-        for name, (changed, title) in cases.items():
-            with self.subTest(name):
-                body = reply(**changed)
-                self.assertTrue(body.startswith(f"{title}: alpha @ 3f2a1c9\n"), body)
-                self.assertIn(f"Changes may be partly applied. Check [the run]({RUN_URL}), then `/plan`.", body)
-                for claim in ("/apply", "Nothing was", "no changes", "@everyone"):
-                    self.assertNotIn(claim, body)
+        check = f"Check [the run]({RUN_URL}), then `/plan`."
+        # An empty `started` is what a lost runner leaves behind.
+        warnings = {
+            "false": f"The apply never started. {check}",
+            "true": f"Changes may be partly applied. {check}",
+            "": f"Changes may be partly applied. {check}",
+            "@everyone": f"Changes may be partly applied. {check}",
+        }
+        for (name, (changed, title)), (started, warning) in product(cases.items(), warnings.items()):
+            with self.subTest(name, started=started):
+                body = reply(**changed, STARTED=started)
+                self.assertEqual(body, f"{title}: alpha @ 3f2a1c9\n{warning}")
+
+        for outcome in ("applied", "stale"):
+            with self.subTest("finished", outcome=outcome):
+                self.assertEqual(reply(OUTCOME=outcome, STARTED="false"), reply(OUTCOME=outcome))
 
     def test_a_refusal_says_why_and_what_to_do(self) -> None:
         sentences = {
@@ -523,6 +538,8 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(env["IMPORT"], "${{ needs.run.outputs.import }}")
         outputs = load_workflow(WORKFLOW)["jobs"]["run"]["outputs"]
         self.assertEqual(outputs["import"], "${{ steps.text.outputs.import }}")
+        self.assertEqual(env["STARTED"], "${{ needs.run.outputs.started }}")
+        self.assertEqual(outputs["started"], "${{ steps.apply.outcome != 'skipped' }}")
 
 
 if __name__ == "__main__":
