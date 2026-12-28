@@ -1,12 +1,12 @@
 # Threat model
 
-What can go wrong when a comment runs a pull request's code, and what stops it.
+What can go wrong when a comment runs a pull request's code, and what stops it. OWASP calls the main risk [Poisoned Pipeline Execution](https://owasp.github.io/www-project-top-10-ci-cd-security-risks/CICD-SEC-04-Poisoned-Pipeline-Execution).
 
 **No software can tell good code from bad here. The owner's reading of the diff is the control.**
 
 ## Who can run the workflows
 
-**Only the repo owner can run `/plan` and `/apply`.** The gate compares the commenter's numeric GitHub ID with the repo owner's.
+**Only the repo owner can run `/plan` and `/apply`.** The gate, the first job of each workflow, compares the commenter's numeric GitHub ID with the repo owner's.
 
 | Who | What they can do |
 |---|---|
@@ -21,7 +21,7 @@ What can go wrong when a comment runs a pull request's code, and what stops it.
 
 Five gaps remain:
 
-- **A tool with the owner's login or token counts as the owner.** It could open a pull request and apply it with no approval. The owner accepted this on 2026-12-24. Check which account each agent's `gh` uses.
+- **A tool with the owner's login or token counts as the owner.** It could open a pull request and apply it with no approval. The owner accepts this. Check which account each agent's `gh` uses.
 - **Someone who can add workflow files can skip the comment.** A workflow they write can call `apply.yml` on `push`, where nothing checks who asked. Google refuses that run, for a caller that signs in.
 - **A schedule runs merged code with the plan identity.** Where the default branch needs no approval, anyone who can merge can run code there that the owner never read. The [setup guide](setup.md#3-protect-your-default-branch) asks for one approval.
 - **The caller must keep `types: [created]`.** Anyone with write access can [edit the owner's comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/managing-disruptive-comments#editing-a-comment). Without that line, the edited comment runs, and the gate still sees the owner as its author.
@@ -67,6 +67,8 @@ Five gaps remain:
 
 ### Pull request code
 
+[A picture](design.md#2-split-each-command-into-three-jobs) shows what each job can touch.
+
 **Run job output is untrusted.** The planned commit's code runs there, including its `mise.toml` and providers. It can forge the plan text, the counts, the fingerprint and the result. In an apply, it runs before the fingerprints are compared.
 
 **Only a cloud's own trust rules limit the run job's token.** The job has `id-token: write`, so pull request code can request a GitHub token for a cloud. This holds even for a caller that never signs in. If a cloud already trusts your repo's tokens, check that trust before you use these workflows.
@@ -87,13 +89,17 @@ Five gaps remain:
 
 The counts leave out Terraform actions, so read the plan text.
 
-**It can confirm a guessed secret.** It is a hash of values from the plan's JSON, which holds [sensitive values in plain text](https://opentofu.org/docs/cli/commands/show/). Someone who knows the rest of the change can test guesses for a weak secret offline. The owner has not yet decided whether to accept this.
+**It can confirm a guessed secret.** It is a hash of values from the plan's JSON, which holds [sensitive values in plain text](https://opentofu.org/docs/cli/commands/show/). Someone who knows the rest of the change can test guesses for a weak secret offline. Use long, random values for any secret in a plan.
 
 ### The gate
 
 **It checks once.** A queued apply does not recheck the approval, the head, the pull request's state or the base branch. It does plan again and compare the fingerprint.
 
 **Callers on `push` and `pull_request` skip the comment checks.** The gate then checks no commenter and no approval. Only the self-test calls the workflows that way.
+
+### Two pull requests at once
+
+**Nothing locks a target between pull requests.** After one is applied and before it merges, a plan on another can propose to undo it. The owner merges the first, then plans the next.
 
 ### Re-runs
 
