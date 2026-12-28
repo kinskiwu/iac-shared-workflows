@@ -1,35 +1,14 @@
 # iac-shared-workflows
 
-My coding agents write infrastructure code, and I'm the one who reviews and applies it. I wanted to do that on the pull request, without running a server or giving an agent a cloud key.
+Plan and apply [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) from pull request comments, with GitHub Actions and nothing else to run.
 
-So I built two GitHub Actions workflows that any of my repos can call. One runs an [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) plan from a comment, and the other applies it. They're made for one person who owns their repos. If that's you too, feel free to use them.
+Comment `/plan` and one reusable workflow replies with the plan. Comment `/apply` and the other applies it, but only if the changes still match the ones you reviewed. Applies to one target queue up and take the state lock, so two can't run at once.
 
-## How it works
-
-![One change from pull request to merge: the owner comments /plan, reads the reply, approves and comments /apply. Two checks can stop the apply before anything changes.](docs/images/plan-to-apply.svg)
-
-The yellow boxes are you. If you opened the pull request, your `/apply` comment counts as the approval.
-
-## How I use it
-
-My `iac-infra` repo says what my GitHub settings should be, and these workflows control how they change.
-
-![The owner comments on a pull request in iac-infra. Its iac.yml calls plan.yml or apply.yml in iac-shared-workflows. A gate job checks the comment, then a run job reads or changes the GitHub repos.](docs/images/how-the-repos-work-together.svg)
-
-## Under the hood
-
-- **Two plans before every change.** Apply plans again and stops if [the fingerprint](docs/threat-model.md#the-fingerprint) differs from the one I reviewed.
-- **Least privilege.** A plan runs code nobody has approved yet, so it only gets read access. [Only an apply gets the admin key](docs/design.md#who-can-reach-what).
-- **No stored cloud keys.** Each run signs in to Google Cloud with a short-lived token.
-- **Split jobs.** The job that runs pull request code can't write to the repo with its GitHub token.
-- **Apply before merge.** A failed apply gets fixed on the same pull request.
-- **Tested end to end.** CI plans and applies test fixtures with both OpenTofu and Terraform.
-
-[Design](docs/design.md) covers the trade-offs, and the [threat model](docs/threat-model.md) covers what can still go wrong.
+They're built for a repo with one owner. Only that person's comments count, so they don't suit a team.
 
 ## What it looks like
 
-Comment `/plan alpha` on a pull request, where `alpha` is the name you give one folder of code. You get a reply like this:
+Comment `/plan alpha`, where `alpha` is the name you give one folder of code. You get a reply like this:
 
 ```text
 Plan: alpha @ 3f2a1c9
@@ -42,12 +21,37 @@ To apply this exact plan, comment:
 /apply alpha 3f2a1c9d0b6e4a8f7c215d9e3b0a6f4c8d2e1b7a 4d370c49b4b7ff0c
 ```
 
-Paste the last line back as a new comment to apply it. The two codes are the commit and the fingerprint.
+Paste the last line back as a new comment to apply it. The two codes are the commit and [the fingerprint](docs/design.md#fingerprint), a hash of the changes.
+
+## How it's built
+
+![Your comment starts iac.yml in your repo, which calls plan.yml or apply.yml here. Each has a gate job, a run job and a report job. The run job can sign in to Google Cloud as a plan identity or an apply identity. The report job replies on the pull request.](docs/images/architecture.svg)
+
+**The hard part: a plan runs code nobody has approved yet.** So that code gets its own job, and [its GitHub token can't write](docs/design.md#2-split-each-command-into-three-jobs) to the repo or the pull request. It can still read the state and a read-only key, so reading the diff first is the real control.
+
+## How a change moves
+
+![You comment /plan, read the reply, approve and comment the /apply line. The apply workflow checks the pull request, plans again and compares fingerprints before it applies. Then it plans a third time, and you merge.](docs/images/plan-to-apply.svg)
+
+The yellow boxes are you. If you opened the pull request, your `/apply` comment counts as the approval.
+
+## Why not Atlantis or OpenTaco
+
+[Atlantis](https://www.runatlantis.io/) is a server to run and patch, and it usually holds credentials to your infrastructure. [OpenTaco](https://docs.opentaco.dev/self-hosting/docker-compose.md) needs several services and databases. In its mode without them, a clashing apply fails instead of waiting its turn.
+
+GitHub Actions already has the parts I needed: the pull request, a queue and a short-lived identity for each run. The choice has two costs. Atlantis and OpenTaco lock a target for one pull request, and mine doesn't. Every bug and security fix is also mine to make. [The full comparison](docs/design.md#why-not-an-existing-tool) covers more options.
+
+## Under the hood
+
+- **No stored Google Cloud key.** Each run signs in with a short-lived token, and [a small module](modules/gcp-trust) decides which runs get in.
+- **Least privilege.** Plan and apply are different identities, and [only an apply can read the admin key](docs/design.md#who-can-reach-what).
+- **Apply before merge.** A failed apply gets fixed on the same pull request.
+- **Tested.** CI plans and applies test fixtures with both tools, and live runs cover the sign-in. [What isn't proven](docs/verification.md#not-proven) is listed too.
 
 ## Before you use it
 
-- **Read the diff before you comment `/plan`.** The pull request's code runs during the plan, and it writes the plan text too.
-- **Give each agent its own GitHub App.** A comment made with your login or token counts as yours.
+- **Read the diff before you comment `/plan`.** Its code runs at once.
+- **Give bots and coding agents their own GitHub App.** A comment made with your login or token counts as yours.
 - **Set up a remote state backend** before you manage anything real. Nothing is kept between runs.
 - **Keep private data out of plans on a public repo.** The plan text is public.
 - **Check any cloud that already trusts your repo's GitHub tokens.** Pull request code can request one.
@@ -58,19 +62,7 @@ Paste the last line back as a new comment to apply it. The two codes are the com
 
 You need a repo on a personal account, and GitHub Pro if the repo is private.
 
-**Your first step: open [Set up a repo](docs/setup.md).** It takes you to your first `/plan` reply.
-
-## Make a change
-
-1. Read the diff.
-2. Comment `/plan` and read the reply.
-3. Approve the pull request. If you opened it, skip this, because GitHub doesn't let you approve your own. It then [can't merge under the setup ruleset](docs/setup.md#3-protect-your-default-branch).
-4. Copy the apply line from the reply by `github-actions` and comment it.
-5. **Merge as soon as you see `Applied`.** Until then, your default branch doesn't match what's live.
-
-Finish one pull request before you plan the next. Nothing locks a target between them.
-
-### Comments
+**Your first step: open [Set up a repo](docs/setup.md).** It ends with your first `/plan` reply.
 
 | Comment | What it does |
 |---|---|
@@ -80,12 +72,16 @@ Finish one pull request before you plan the next. Nothing locks a target between
 
 Put the command first, in lowercase, in a new comment. Edited comments don't count.
 
+- **Merge as soon as you see `Applied`.** Until then, your default branch doesn't match what's live.
+- **Finish one pull request before you plan the next.** Nothing locks a target between them.
+
 If you get no reply, or one you didn't expect, see [troubleshooting](docs/troubleshooting.md).
 
 ## Learn more
 
 - [Google Cloud](docs/google-cloud.md): sign in with no stored key, and load vendor keys
-- [Design](docs/design.md): how it works, what's tested and why I didn't use Atlantis
+- [Design](docs/design.md): how it works and the decisions behind it
+- [Verification](docs/verification.md): what's tested, how, and what isn't
 - [Threat model](docs/threat-model.md): what can go wrong and what stops it
 - [Changelog](CHANGELOG.md): what each release changes
 
