@@ -1,8 +1,8 @@
 # Security
 
-**Report a hole privately with [GitHub's report form](https://github.com/kinskiwu/iac-shared-workflows/security/advisories/new).** Please don't open a public issue or pull request for it.
+**Report vulnerabilities privately with [GitHub's report form](https://github.com/kinskiwu/iac-shared-workflows/security/advisories/new).**
 
-Include:
+Do not open a public issue or pull request. Include:
 
 - the commit you pinned
 - the comment, pull request or setting that triggers it
@@ -19,11 +19,7 @@ Report anything that gets past a control these workflows claim, such as:
 - a secret shown in a reply or a log
 - a run that signs in to Google Cloud when `modules/gcp-trust` should refuse it
 
-The threat model already lists:
-
-- the [gaps in who can run the workflows](docs/threat-model.md#who-can-run-the-workflows)
-- the [risks accepted on purpose](docs/threat-model.md#accepted-by-the-owner)
-- the [known limits](docs/threat-model.md#known-limits)
+The threat model lists [authorization gaps](docs/threat-model.md#who-can-run-the-workflows), [accepted risks](docs/threat-model.md#accepted-by-the-owner) and [known limits](docs/threat-model.md#known-limits).
 
 A new way to abuse one of them still counts.
 

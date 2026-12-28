@@ -1,7 +1,5 @@
 # Verification
 
-What is proven about these workflows, how, and what is not.
-
 ## Not proven
 
 - Google's refusal of a re-run, and a scheduled sign-in. Live tests 3 and 6 would cover them.

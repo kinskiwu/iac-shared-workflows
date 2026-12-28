@@ -1,20 +1,19 @@
 # Set up a repo
 
-By the end, commenting `/plan` on a pull request in your repo gets a reply. Read [Before you use it](#before-you-use-it) first.
+Get your first `/plan` reply on a pull request. Read [Before you use it](#before-you-use-it) first.
 
 You need:
 
-- a repo on a personal account, because the owner check never passes in an organization
-- OpenTofu or Terraform code in it, with a remote state backend if it manages anything real
-- GitHub Pro if the repo is private, for [environment branch limits](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
+- A personal-account repo for the current owner-only authorization. Team use requires [adapting the checks](design.md#who-may-apply).
+- OpenTofu or Terraform code. Use remote state for real resources; runs keep no local state.
+- GitHub Pro for private repos, for [environment branch limits](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
 
-A **target** is one folder of OpenTofu or Terraform code. You give it a name to use in comments, such as `staging`.
+A **target** is a named folder of OpenTofu or Terraform code, such as `staging`.
 
 ## Before you use it
 
 - **Read the diff before you comment `/plan`.** Its code runs at once.
 - **Give bots and coding agents their own GitHub App.** A comment made with your login or token counts as yours.
-- **Set up a remote state backend** before you manage anything real. Nothing is kept between runs.
 - **Keep private data out of plans on a public repo.** The plan text is public.
 - **Check any cloud that already trusts your repo's GitHub tokens.** Pull request code can request one.
 
@@ -22,7 +21,7 @@ A **target** is one folder of OpenTofu or Terraform code. You give it a name to 
 
 ## 1. Pin your tools
 
-The workflows install your tools with [mise](https://mise.jdx.dev/). Add OpenTofu to `mise.toml`, in the target's folder or one above it:
+The workflows install tools with [mise](https://mise.jdx.dev/). Add this `mise.toml` in the target folder or a parent folder:
 
 ```toml
 [tools]
@@ -46,12 +45,14 @@ Name them `<target>-plan` and `<target>`. For each one:
 
 ## 3. Protect your default branch
 
-**Whoever can change that branch controls the workflow.** Add a [ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) that:
+**Whoever can change the default branch controls the workflow.**
+
+Add a [ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) that:
 
 - requires a pull request with one approval
 - dismisses stale approvals when new commits are pushed
 
-**Let your agents open the pull requests.** GitHub doesn't let you approve your own, so one you open can't merge under this rule. If you open the one that adds `iac.yml` yourself, merge it before you turn the rule on.
+**Have agents open pull requests.** You cannot approve your own under this rule. Merge a self-authored setup pull request before enabling the rule.
 
 **Limit each agent's [GitHub App permissions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app):**
 
@@ -180,4 +181,5 @@ OpenTofu is the default. To use Terraform for a target:
 
 1. Read the [changelog](../CHANGELOG.md).
 2. [Check the new commit](#check-the-pinned-commit).
-3. Change both `uses:` lines to its SHA and version, then merge. The next `/plan` uses it.
+3. Update both `uses:` lines with the SHA and version.
+4. Merge the change. The next `/plan` uses it.

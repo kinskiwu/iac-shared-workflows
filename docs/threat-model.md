@@ -1,17 +1,17 @@
 # Threat model
 
-What can go wrong when a comment runs a pull request's code, and what stops it. OWASP calls the main risk [Poisoned Pipeline Execution](https://owasp.github.io/www-project-top-10-ci-cd-security-risks/CICD-SEC-04-Poisoned-Pipeline-Execution).
+Threats, controls and accepted risks when comments run pull request code. OWASP calls the main risk [Poisoned Pipeline Execution](https://owasp.github.io/www-project-top-10-ci-cd-security-risks/CICD-SEC-04-Poisoned-Pipeline-Execution).
 
-**No software can tell good code from bad here. The owner's reading of the diff is the control.**
+**Read the diff before authorizing a plan.**
 
 ## Who can run the workflows
 
-**Only the repo owner can run `/plan` and `/apply`.** The gate, the first job of each workflow, compares the commenter's numeric GitHub ID with the repo owner's.
+**The current configuration accepts `/plan` and `/apply` only from the repo owner.** Each workflow's gate compares the commenter's numeric GitHub ID with the owner's.
 
 | Who | What they can do |
 |---|---|
 | The owner | Run `/plan` and `/apply` |
-| The owner's agents and bots | Open pull requests, which start the repo's tests. Their `/plan` and `/apply` comments are ignored |
+| The owner's agents and bots | Open pull requests and trigger tests. Their `/plan` and `/apply` comments are ignored |
 | Anyone else | Comment, and be ignored. On a public repo, a pull request from their fork can start the repo's tests |
 | Another account | Call these workflows from its own repos, on its own account. It gets no access to the owner's |
 
@@ -21,7 +21,7 @@ What can go wrong when a comment runs a pull request's code, and what stops it. 
 
 Four gaps remain:
 
-- **A tool with the owner's login or token counts as the owner.** It could open a pull request and apply it with no approval. The owner accepts this. Check which account each agent's `gh` uses.
+- **A tool with the owner's login or token counts as the owner.** It could open and apply a pull request without approval. The owner accepts this risk; check which account each agent's `gh` uses.
 - **Someone who can add workflow files can skip the comment.** A workflow they write can call `apply.yml` on `push`, where nothing checks who asked. Google refuses that run, for a caller that signs in.
 - **A schedule runs merged code with the plan identity.** Where the default branch needs no approval, anyone who can merge can run code there that the owner never read. The [setup guide](setup.md#3-protect-your-default-branch) asks for one approval.
 - **v0.2.0 and earlier need `types: [created]` in the caller.** Anyone with write access can [edit the owner's comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/managing-disruptive-comments#editing-a-comment). Without that line, the edited comment runs there, and the gate still sees the owner as its author.
@@ -30,7 +30,7 @@ Four gaps remain:
 
 ## How to read the table
 
-- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). [Verification](verification.md) says which controls have run live.
+- **With sign-in** marks a control requiring [Google Cloud](google-cloud.md) sign-in. [Verification](verification.md) separates live results from untested refusals.
 - **OWASP** is the closest item in the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/top-10-for-agentic-applications-2026/): ASI02 Tool Misuse and Exploitation, ASI03 Identity and Privilege Abuse, ASI04 Agentic Supply Chain Vulnerabilities, ASI05 Unexpected Code Execution, ASI08 Cascading Failures, ASI09 Human-Agent Trust Exploitation.
 - A test name refers to [`tests/test_plan.py`](../tests/test_plan.py) or [`tests/test_apply.py`](../tests/test_apply.py). `mise run test` runs them.
 - A job name, such as `apply-stale`, refers to [`selftest.yml`](../.github/workflows/selftest.yml).
@@ -56,7 +56,7 @@ Four gaps remain:
 
 ## Accepted by the owner
 
-- **One person is the only approver and the only applier.** There is no separation of duties, so this does not suit a team.
+- **One person approves and applies changes.** The current configuration provides no separation of duties. Team use requires [adapting authorization](design.md#who-may-apply).
 - **Pull request code runs during `/plan`, before any approval.** The owner reads the diff first.
 - **A commit pushed just before `/plan` can be planned unread.** The reply names the planned commit, so compare it with the one you read.
 - **Plan text on a public repo is public.** Such a repo should hold demo data only, and nothing enforces this.
@@ -67,7 +67,9 @@ Four gaps remain:
 
 [A picture](design.md#2-split-each-command-into-three-jobs) shows what each job can touch.
 
-**Run job output is untrusted.** The planned commit's code runs there, including its `mise.toml` and providers. It can forge the plan text, the counts, the fingerprint and the result. In an apply, it runs before the fingerprints are compared.
+**Run job output is untrusted.** Pull request code includes `mise.toml` and providers. It can forge plan text, counts, fingerprints and results.
+
+During apply, that code runs before fingerprint comparison.
 
 **Only a cloud's own trust rules limit the run job's token.** The job has `id-token: write`, so pull request code can request a GitHub token for a cloud. This holds even for a caller that never signs in. If a cloud already trusts your repo's tokens, check that trust before you use these workflows.
 
@@ -97,7 +99,7 @@ The counts leave out Terraform actions, so read the plan text.
 
 ### Two pull requests at once
 
-**Nothing locks a target between pull requests.** After one is applied and before it merges, a plan on another can propose to undo it. The owner merges the first, then plans the next.
+**Nothing locks a target between pull requests.** Before an applied pull request merges, another plan can propose undoing it. Merge the first, then plan the next.
 
 ### Re-runs
 
