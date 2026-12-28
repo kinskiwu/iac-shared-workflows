@@ -37,17 +37,17 @@ The two codes are the commit and [the fingerprint](docs/design.md#fingerprint), 
 Merge this pull request now.
 ```
 
-## How it's built
-
-![Your comment starts iac.yml in your repo, which calls plan.yml or apply.yml here. Each has a gate job, a run job and a report job. The run job can sign in to Google Cloud as a plan identity or an apply identity. The report job replies on the pull request.](docs/images/architecture.svg)
-
-**The hard part: a plan runs code nobody has approved yet.** So that code gets its own job, and [its GitHub token can't write](docs/design.md#2-split-each-command-into-three-jobs) to the repo or the pull request. It can still read the state and a read-only key, so reading the diff first is the real control.
-
-## How a change moves
+## How it works
 
 ![You comment /plan, read the reply, approve and comment the /apply line. The apply workflow checks the pull request, plans again and compares fingerprints before it applies. Then it plans a third time, and you merge.](docs/images/plan-to-apply.svg)
 
 The yellow boxes are you. If you opened the pull request, your `/apply` comment counts as the approval, but [the setup ruleset blocks the merge](docs/setup.md#3-protect-your-default-branch). Let a bot or an agent open it.
+
+## Architecture
+
+![Your comment starts iac.yml in your repo, which calls plan.yml or apply.yml here. Each has a gate job, a run job and a report job. The run job can sign in to Google Cloud as a plan identity or an apply identity. The report job replies on the pull request.](docs/images/architecture.svg)
+
+**The hard part: a plan runs code nobody has approved yet.** So that code gets its own job, and [its GitHub token can't write](docs/design.md#2-split-each-command-into-three-jobs) to the repo or the pull request. It can still read the state and a read-only key, so reading the diff first is the real control.
 
 ## Under the hood
 
