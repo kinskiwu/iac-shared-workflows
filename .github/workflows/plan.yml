@@ -122,7 +122,10 @@ jobs:
     if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    environment: ${{ inputs.target }}-plan
+    environment:
+      name: ${{ inputs.target }}-plan
+      # Only the self-test should run on push or pull_request, so those leave no deployment record.
+      deployment: ${{ github.event_name == 'issue_comment' || github.event_name == 'schedule' }}
     # On the job, so a stranger's comment cannot cancel a running plan.
     concurrency:
       group: plan-${{ inputs.target }}-${{ needs.gate.outputs.pull || github.event_name }}-${{ github.ref }}
