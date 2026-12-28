@@ -32,8 +32,12 @@ def gate(
     owner: str = OWNER,
     head_repo_id: int | None = 1,
     attempt: str = "1",
+    action: str | None = None,
 ) -> StepResult:
+    if action is None:
+        action = "created" if event == "issue_comment" else ""
     env = {
+        "ACTION": action,
         "GITHUB_EVENT_NAME": event,
         "GITHUB_REPOSITORY": REPO,
         "GITHUB_SHA": MAIN,
@@ -188,6 +192,9 @@ class GateTest(unittest.TestCase):
             "no commenter": {"commenter": ""},
             "no owner": {"owner": ""},
             "neither": {"commenter": "", "owner": ""},
+            "edited comment": {"action": "edited"},
+            "deleted comment": {"action": "deleted"},
+            "no action": {"action": ""},
         }
         for name, inputs in strangers.items():
             with self.subTest(name):
@@ -207,6 +214,7 @@ class GateTest(unittest.TestCase):
 
         self.assertEqual(env["COMMENTER"], "${{ github.event.comment.user.id }}")
         self.assertEqual(env["COMMENT_ID"], "${{ github.event.comment.id }}")
+        self.assertEqual(env["ACTION"], "${{ github.event.action }}")
         self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
 
     def test_gate_refuses_a_rerun_of_a_comment(self) -> None:

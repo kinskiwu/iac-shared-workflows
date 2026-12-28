@@ -24,7 +24,7 @@ Four gaps remain:
 - **A tool with the owner's login or token counts as the owner.** It could open a pull request and apply it with no approval. The owner accepts this. Check which account each agent's `gh` uses.
 - **Someone who can add workflow files can skip the comment.** A workflow they write can call `apply.yml` on `push`, where nothing checks who asked. Google refuses that run, for a caller that signs in.
 - **A schedule runs merged code with the plan identity.** Where the default branch needs no approval, anyone who can merge can run code there that the owner never read. The [setup guide](setup.md#3-protect-your-default-branch) asks for one approval.
-- **The caller must keep `types: [created]`.** Anyone with write access can [edit the owner's comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/managing-disruptive-comments#editing-a-comment). Without that line, the edited comment runs, and the gate still sees the owner as its author.
+- **v0.2.0 and earlier need `types: [created]` in the caller.** Anyone with write access can [edit the owner's comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/managing-disruptive-comments#editing-a-comment). Without that line, the edited comment runs there, and the gate still sees the owner as its author.
 
 **Give each agent its own GitHub App, without the Workflows permission and without write access to Actions.**
 

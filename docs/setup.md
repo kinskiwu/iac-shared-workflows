@@ -115,7 +115,7 @@ jobs:
 
 **Don't add `push` or `pull_request` as a trigger.** There, nothing checks who asked or whether you approved.
 
-**Keep `types: [created]`.** Without it, someone with write access could edit your comment into a command.
+**Keep `types: [created]`.** In v0.2.0 and earlier, without it, someone with write access could edit your comment into a command.
 
 Keep the three permissions as they are. `id-token` is there for the optional [Google Cloud sign-in](google-cloud.md).
 

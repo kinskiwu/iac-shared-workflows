@@ -80,7 +80,7 @@ The setup guide lists [the comments](setup.md#comments), and [troubleshooting](t
 
 ### Gate
 
-The gate fails unless the caller's `tool` input is `tofu` or `terraform`. Then it reads the first line of the comment. It ignores a comment by anyone but the owner, or for another target, with no reaction and no reply.
+The gate fails unless the caller's `tool` input is `tofu` or `terraform`. Then it reads the first line of the comment. It ignores an edited or deleted comment, a comment by anyone but the owner, and one for another target. It neither reacts nor replies.
 
 A recognised command gets an eyes reaction. If the reaction fails, the command still runs. Then these rules run in order, and the first failure is the reply:
 
@@ -154,7 +154,7 @@ tofu show -json tfplan |
 3. Apply that saved plan. The tool refuses it if the state changed since step 1.
 4. Plan again. The job fails unless nothing is left to change.
 
-**Nothing rolls back.** If an apply fails or is cancelled, the reply warns that changes may be partly applied.
+**Nothing rolls back.** If an apply fails or is cancelled, the reply warns that changes may be partly applied. When the apply step never ran, the reply says the apply never started.
 
 ### Report
 
