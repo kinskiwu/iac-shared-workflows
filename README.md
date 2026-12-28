@@ -4,14 +4,16 @@
 
 - **A changed plan stops the apply.** It plans again, and goes ahead only if the changes still match the ones you read.
 - **One apply at a time.** Applies to the same folder queue up and take the state lock.
-- **No stored cloud key.** On Google Cloud, each run signs in with a short-lived token, through [a small trust module](modules/gcp-trust).
-- **Least privilege.** Plan and apply are different identities, and only an apply can read the admin key.
+- **No stored Google Cloud key.** Signing in there is optional, and uses a short-lived token through [a small trust module](modules/gcp-trust).
+- **Separate identities.** On Google Cloud, a plan can't read the admin key.
+
+**The hard part: a plan runs code nobody has approved yet.** So that code gets its own job, and [its GitHub token can't write](docs/design.md#2-split-each-command-into-three-jobs) to the repo or the pull request. It can still read the state and a read-only key, so **read the diff before you comment `/plan`**.
 
 It's built for a repo with one owner. Only that person's comments count, so it doesn't suit a team.
 
 ## What it looks like
 
-This is a real change from my private `iac-infra` repo, which manages my GitHub repos. I commented `/plan github`, where `github` is the name of one folder of code. The reply, trimmed and with short codes:
+This is a real change from my private `iac-infra` repo, which manages my GitHub repos. I commented `/plan github`, where `github` names one folder of code. The reply, shortened:
 
 ```diff
 Plan: github @ c01d2c9
@@ -46,13 +48,13 @@ Merge this pull request now.
 
 ![You comment /plan, read the reply, approve and comment the /apply line. The apply workflow checks the pull request, plans again and compares fingerprints before it applies. Then it plans a third time, and you merge.](docs/images/plan-to-apply.svg)
 
-The yellow boxes are you. The fingerprint is the second code in the `/apply` line.
+The fingerprint is the second code in the `/apply` line.
 
 ## Architecture
 
 ![Your comment starts iac.yml in your repo, which calls plan.yml or apply.yml here. Each has a gate job, a run job and a report job. The run job can sign in to Google Cloud as a plan identity or an apply identity. The report job replies on the pull request.](docs/images/architecture.svg)
 
-**The hard part: a plan runs code nobody has approved yet.** So that code gets its own job, and [its GitHub token can't write](docs/design.md#2-split-each-command-into-three-jobs) to the repo or the pull request. It can still read the state and a read-only key, so **read the diff before you comment `/plan`**.
+The design shows [what each job can touch](docs/design.md#2-split-each-command-into-three-jobs) and [how a run signs in](docs/design.md#google-cloud-access).
 
 ## Start here
 
@@ -60,7 +62,7 @@ The yellow boxes are you. The fingerprint is the second code in the `/apply` lin
 
 ## Learn more
 
-- [Google Cloud](docs/google-cloud.md): sign in with no stored key, and load vendor keys
+- [Google Cloud](docs/google-cloud.md): sign in, and load API keys for the services you manage
 - [Design](docs/design.md): the decisions, and why not a tool like Atlantis
 - [Threat model](docs/threat-model.md): what can go wrong and what stops it
 - [Verification](docs/verification.md): what's tested, and what isn't
