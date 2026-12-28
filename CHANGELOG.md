@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (2026-12-28)
 
 - Plan and apply with Terraform: set the new `tool` input to `terraform`. OpenTofu stays the default.
 - The fingerprint covers only what changes: changing settings, imports, deletes and Terraform actions. Plan again after the upgrade, because old apply lines stop working.
