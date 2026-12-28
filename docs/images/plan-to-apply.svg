@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 930" width="1000" height="930" role="img" aria-labelledby="title desc">
+  <title id="title">One change, from pull request to merge</title>
+  <desc id="desc">A coding agent opens a pull request. The owner reads the diff and comments /plan, then reads the plan, approves and comments the /apply line. Two checks can stop the apply. After a clean apply, the owner merges. A failed apply is fixed on the same pull request.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; text-anchor: middle }
+    .title { font-size: 16px; font-weight: 600 }
+    .line { font-size: 14px; fill: #424a53 }
+    .label { font-size: 13px; fill: #424a53 }
+    .group { font-size: 15px; font-weight: 600; text-anchor: start }
+    .card { fill: #ffffff; stroke: #d0d7de }
+    .area { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.5 }
+    .box { fill: #ffffff; stroke: #57606a; stroke-width: 1.5 }
+    .person { fill: #fff8c5; stroke: #9a6700; stroke-width: 2 }
+    .check { fill: #ddf4ff; stroke: #0969da; stroke-width: 2 }
+    .stop { fill: #ffebe9; stroke: #cf222e; stroke-width: 1.5; stroke-dasharray: 6 4 }
+    .admin { fill: #ffffff; stroke: #1f2328; stroke-width: 3 }
+    .fold { fill: #eaeef2; stroke: #57606a; stroke-width: 1.5 }
+    .arrow { stroke: #57606a; stroke-width: 1.75; fill: none; marker-end: url(#head) }
+    .icon { fill: none; stroke: #57606a; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
+    .face { fill: #9a6700 }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#57606a"/></marker>
+  </defs>
+  <rect class="card" x="0.5" y="0.5" width="999" height="929" rx="10"/>
+  <rect class="box" x="300" y="30" width="400" height="62" rx="4"/>
+  <text class="title" x="500" y="57">Coding agent opens a pull request</text>
+  <text class="line" x="500" y="76">and holds no cloud credential</text>
+  <rect class="icon" x="317" y="55" width="22" height="16" rx="4"/>
+  <path class="icon" d="M328 55v-5M324 62v2M332 62v2"/>
+  <rect class="person" x="300" y="126" width="400" height="62" rx="14"/>
+  <text class="title" x="500" y="153">Owner reads the diff</text>
+  <text class="line" x="500" y="172">and comments /plan</text>
+  <circle class="face" cx="328" cy="149" r="6.5"/>
+  <path class="face" d="M316 169a12 11 0 0 1 24 0Z"/>
+  <rect class="box" x="300" y="222" width="400" height="62" rx="4"/>
+  <text class="title" x="500" y="249">Plan replies with the changes</text>
+  <text class="line" x="500" y="268">and an /apply line: the commit and a fingerprint</text>
+  <rect class="person" x="300" y="318" width="400" height="62" rx="14"/>
+  <text class="title" x="500" y="345">Owner reads the plan and approves</text>
+  <text class="line" x="500" y="364">then comments the /apply line</text>
+  <circle class="face" cx="328" cy="341" r="6.5"/>
+  <path class="face" d="M316 361a12 11 0 0 1 24 0Z"/>
+  <path class="check" d="M500 414L700 482L500 550L300 482Z"/>
+  <text class="title" x="500" y="468.5">Check 1</text>
+  <text class="line" x="500" y="487.5">Newest commit, up to date,</text>
+  <text class="line" x="500" y="506.5">no conflicts, approved?</text>
+  <path class="check" d="M500 584L700 652L500 720L300 652Z"/>
+  <text class="title" x="500" y="638.5">Check 2</text>
+  <text class="line" x="500" y="657.5">Plan again: does the new</text>
+  <text class="line" x="500" y="676.5">fingerprint match?</text>
+  <rect class="box" x="300" y="754" width="400" height="62" rx="4"/>
+  <text class="title" x="500" y="781">Apply</text>
+  <text class="line" x="500" y="800">then plan again to confirm nothing is left</text>
+  <rect class="person" x="300" y="850" width="400" height="62" rx="14"/>
+  <text class="title" x="500" y="877">Owner merges</text>
+  <text class="line" x="500" y="896">so main matches what is live</text>
+  <circle class="face" cx="328" cy="873" r="6.5"/>
+  <path class="face" d="M316 893a12 11 0 0 1 24 0Z"/>
+  <rect class="stop" x="24" y="446" width="204" height="242" rx="4"/>
+  <text class="title" x="126" y="553.5">Stop</text>
+  <text class="line" x="126" y="572.5">The plan is not applied,</text>
+  <text class="line" x="126" y="591.5">and a reply says why.</text>
+  <rect class="stop" x="772" y="733" width="204" height="104" rx="4"/>
+  <text class="title" x="874" y="762">Apply failed</text>
+  <text class="line" x="874" y="781">Some changes may be live.</text>
+  <text class="line" x="874" y="800">Fix it on the same</text>
+  <text class="line" x="874" y="819">pull request.</text>
+  <path class="arrow" d="M500 92L500 126"/>
+  <path class="arrow" d="M500 188L500 222"/>
+  <path class="arrow" d="M500 284L500 318"/>
+  <path class="arrow" d="M500 380L500 414"/>
+  <path class="arrow" d="M500 550L500 584"/>
+  <text class="label" x="510" y="570" style="text-anchor:start">yes</text>
+  <path class="arrow" d="M500 720L500 754"/>
+  <text class="label" x="510" y="740" style="text-anchor:start">yes</text>
+  <path class="arrow" d="M500 816L500 850"/>
+  <text class="label" x="510" y="836" style="text-anchor:start">done</text>
+  <path class="arrow" d="M300 482L228 482"/>
+  <text class="label" x="264" y="473">no</text>
+  <path class="arrow" d="M300 652L228 652"/>
+  <text class="label" x="264" y="643">no</text>
+  <path class="arrow" d="M700 785L772 785"/>
+  <text class="label" x="736" y="776">error</text>
+</svg>

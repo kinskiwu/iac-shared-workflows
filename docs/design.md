@@ -293,6 +293,14 @@ The `tool` input picks OpenTofu, the default, or Terraform. The version comes fr
 
 Google checks each sign-in, so a changed or misused workflow elsewhere gets no identity. It cannot see the approval, the commit or the fingerprint. Only the gate checks those.
 
+### Who can reach what
+
+![A plan run signs in as the plan identity, which reads the state and a read-only key. An apply run signs in as the apply identity, which writes the state and reads the admin key.](images/who-can-reach-what.svg)
+
+**Code you haven't approved can reach the read-only side only.** It can still read the state and the read-only key, and [send them elsewhere](threat-model.md#pull-request-code). Reading the diff before `/plan` is the guard.
+
+**Google checks where a run comes from, not who approved it.** Only the gate checks the approval. A scheduled plan runs the code on `main`.
+
 ### Identities
 
 **No agent's GitHub App gets a credential, and neither does the owner's GitHub login.** Each target has two service accounts:

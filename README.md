@@ -6,42 +6,32 @@ So I built two GitHub Actions workflows that any of my repos can call. One runs 
 
 ## How it works
 
-```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#ffffff','primaryTextColor':'#1f2328','primaryBorderColor':'#57606a','lineColor':'#7d8590','clusterBkg':'#eef1f4','clusterBorder':'#7d8590','titleColor':'#1f2328','edgeLabelBackground':'#eef1f4','useGradient':false,'dropShadow':'none'},'themeCSS':'.edgeLabel rect, .edgeLabel .background {opacity: 1 !important; fill-opacity: 1 !important;}','flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
-flowchart TB
-    subgraph card[" "]
-        direction TB
-        ask(["Owner reads the code change<br/>and comments /plan"])
-        plan["Plan workflow works out what would change,<br/>without changing anything"]
-        reply["Reply shows the plan<br/>and an /apply line for exactly that plan"]
-        approve(["Owner reads the plan, approves the<br/>pull request, and comments the /apply line"])
-        gate{{"Check 1: is this commit the newest, up to date<br/>with main, and approved by the owner?"}}
-        again["Apply workflow plans again"]
-        same{{"Check 2: are the changes the same<br/>as in the plan the owner read?"}}
-        apply["Workflow makes the changes,<br/>then checks that none are left"]
-        merge(["Owner merges the pull request"])
-        stop["Stop: nothing is applied,<br/>and a reply says why"]
+![One change from pull request to merge: the owner comments /plan, reads the reply, approves and comments /apply. Two checks can stop the apply before anything changes.](docs/images/plan-to-apply.svg)
 
-        ask --> plan --> reply --> approve --> gate
-        gate -- "no" --> stop
-        same -- "no" --> stop
-        gate -- "yes" --> again --> same
-        same -- "yes" --> apply --> merge
-    end
+The yellow boxes are you, the repo's owner. The rest is automatic.
 
-    classDef card fill:#ffffff,stroke:#d0d7de
-    classDef person fill:#fff3c4,stroke:#7a5c00,stroke-width:3px,color:#1f2328
-    classDef halt fill:#ffe3e0,stroke:#a40e26,stroke-width:2px,stroke-dasharray:6 4,color:#1f2328
-    class ask,approve,merge person
-    class stop halt
-    class card card
-```
+**Two checks stop an apply you didn't review.** The second one plans again, and stops if [the changes differ](docs/threat-model.md#the-fingerprint) from the ones you read. If you opened the pull request, your `/apply` comment counts as the approval.
 
-The rounded boxes are you, the repo's owner. The rest is automatic, and nobody else's comments count.
+## Why I built it this way
 
-**Two checks stop an apply you didn't review.** The first needs the newest commit, your approval, and an up-to-date branch without conflicts. The second plans again, and stops if [the changes differ](docs/threat-model.md#the-fingerprint) from the ones you read.
+| Decision | Why | What it costs |
+|---|---|---|
+| **Plan again, never store a plan** | A stored plan can hold secrets, and another workflow could forge it | Three plans for each apply |
+| **Apply before merge** | A failed apply is fixed on the same pull request | `main` is behind until you merge, and nothing rolls back |
+| **Keep the pull request write token away from pull request code** | That code runs before anyone approves it | Three jobs for each command |
+| **Sign in to plan and apply separately** | A plan runs code you haven't approved, so it gets no admin key | Two identities and two keys for each target |
 
-If you opened the pull request, your `/apply` comment counts as the approval.
+**One person approves and applies, so this doesn't suit a team.** [Design](docs/design.md) compares the options I turned down, and [who can reach what](docs/design.md#who-can-reach-what) shows the sign-in.
+
+## How a repo uses it
+
+My private repo `iac-infra` keeps my GitHub settings as code. It calls these workflows from one file.
+
+![The owner comments on a pull request in iac-infra. Its iac.yml calls plan.yml or apply.yml in iac-shared-workflows. A gate job checks the comment, then a run job reads or changes the GitHub repos.](docs/images/how-the-repos-work-together.svg)
+
+**The calling repo says what should exist, and this repo controls how it changes.** The job that runs pull request code can't write to the repo or its pull requests. The two jobs that can never check out code.
+
+`iac-infra` runs on v0.2 today, which isn't released yet.
 
 ## What it looks like
 
