@@ -6,7 +6,7 @@
 
 **The hard part: a plan runs the pull request's own code before anyone approves it.** OpenTofu loads the branch's providers and [reads its data sources while planning](https://opentofu.org/docs/language/data-sources/). Only the owner's reading of the diff can catch hostile code.
 
-The README shows [the parts](../README.md#how-its-built) and [one change from comment to merge](../README.md#how-a-change-moves). The [threat model](threat-model.md) covers the threats, accepted risks and known limits. [Verification](verification.md) lists what is proven and what is not.
+The README shows [the parts](../README.md#architecture) and [one change from comment to merge](../README.md#how-it-works). The [threat model](threat-model.md) covers the threats, accepted risks and known limits. [Verification](verification.md) lists what is proven and what is not.
 
 ## Goals and limits of scope
 
