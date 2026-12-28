@@ -182,7 +182,8 @@ jobs:
       id-token: write # token for the apply identity
     outputs:
       outcome: ${{ steps.apply.outputs.outcome }}
-      started: ${{ steps.apply.outcome != 'skipped' }}
+      # A re-run skips the apply step, but its first attempt may have applied.
+      started: ${{ github.run_attempt != 1 || steps.apply.outcome != 'skipped' }}
       fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
       import: ${{ steps.text.outputs.import }}
       add: ${{ steps.text.outputs.add }}
