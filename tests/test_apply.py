@@ -539,7 +539,9 @@ class ReportTest(unittest.TestCase):
         outputs = load_workflow(WORKFLOW)["jobs"]["run"]["outputs"]
         self.assertEqual(outputs["import"], "${{ steps.text.outputs.import }}")
         self.assertEqual(env["STARTED"], "${{ needs.run.outputs.started }}")
-        self.assertEqual(outputs["started"], "${{ steps.apply.outcome != 'skipped' }}")
+        self.assertEqual(
+            outputs["started"], "${{ github.run_attempt != 1 || steps.apply.outcome != 'skipped' }}"
+        )
 
 
 if __name__ == "__main__":

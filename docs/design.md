@@ -154,7 +154,7 @@ tofu show -json tfplan |
 3. Apply that saved plan. The tool refuses it if the state changed since step 1.
 4. Plan again. The job fails unless nothing is left to change.
 
-**Nothing rolls back.** If an apply fails or is cancelled, the reply warns that changes may be partly applied. When the apply step never ran, the reply says the apply never started.
+**Nothing rolls back.** If an apply fails or is cancelled, the reply warns that changes may be partly applied. When the first attempt reports that it skipped the apply step, the reply says the apply never started. Without that report, it keeps the warning.
 
 ### Report
 
