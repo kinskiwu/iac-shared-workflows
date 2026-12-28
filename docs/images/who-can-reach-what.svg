@@ -38,12 +38,12 @@
   <text class="line" x="730" y="188">code the owner approved</text>
   <rect class="box" x="40" y="326" width="260" height="92" rx="4"/>
   <text class="title" x="170" y="382">Plan identity</text>
-  <text class="line" x="170" y="401">only for plan.yml on main</text>
+  <text class="line" x="170" y="401">plan.yml, in runs on main only</text>
   <path class="icon" d="M170 339l10 4v7c0 6 -4 9 -10 12c-6 -3 -10 -6 -10 -12v-7Z"/>
   <path class="icon" d="M166 350l3 3l6 -6"/>
   <rect class="box" x="600" y="326" width="260" height="92" rx="4"/>
   <text class="title" x="730" y="382">Apply identity</text>
-  <text class="line" x="730" y="401">only for apply.yml on main</text>
+  <text class="line" x="730" y="401">apply.yml, in runs on main only</text>
   <path class="icon" d="M730 339l10 4v7c0 6 -4 9 -10 12c-6 -3 -10 -6 -10 -12v-7Z"/>
   <path class="icon" d="M726 350l3 3l6 -6"/>
   <path class="box" d="M375 341V403A75 9 0 0 0 525 403V341"/>
