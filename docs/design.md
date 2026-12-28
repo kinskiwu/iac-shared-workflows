@@ -25,35 +25,7 @@ Out of scope: teams, organizations, a server, a web UI, locks across pull reques
 
 ## One change, start to end
 
-```mermaid
-sequenceDiagram
-    actor O as Owner
-    box Can write to GitHub
-        participant G as Gate job
-        participant P as Report job
-    end
-    box Runs PR code
-        participant R as Run job
-    end
-    Note over O: Reads the diff
-    O->>G: /plan alpha
-    G->>R: commit to plan
-    R->>P: plan text, counts, fingerprint
-    P->>O: plan and apply line
-    Note over O: Reads the plan<br/>Approves the commit
-    O->>G: /apply alpha <commit> <fingerprint>
-    G->>G: check head, conflicts, base, approval
-    G->>R: reviewed commit and fingerprint
-    R->>R: plan again, compare fingerprints
-    alt Same fingerprint
-        R->>R: apply that plan, then plan again
-        R->>P: applied
-    else Different fingerprint
-        R->>P: nothing applied, new plan
-    end
-    P->>O: result
-    Note over O: Merges
-```
+The README [shows the flow](../README.md#how-it-works), from the `/plan` comment to the merge.
 
 A **target** is one root folder and its two GitHub environments, `<target>-plan` and `<target>`. The caller, such as [`iac.yml`](../.github/workflows/iac.yml), runs one matrix job per target.
 
