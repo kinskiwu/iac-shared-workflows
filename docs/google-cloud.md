@@ -2,9 +2,7 @@
 
 By the end, `/plan` signs in to Google Cloud and reads its vendor keys from Secret Manager.
 
-**Neither this sign-in nor reading a real secret has run. Treat every Google step here as untested.**
-
-The masks did pass a real GitHub runner, with made-up values.
+**This setup planned and applied in one real project.** The weekly check has not run there yet. The [live tests](design.md#live-tests) show each result.
 
 ## Before you start
 
@@ -193,7 +191,7 @@ Each target's accounts get these roles:
 | `<target>-plan` | [`roles/storage.objectViewer`](https://docs.cloud.google.com/storage/docs/access-control/iam-roles) | [`roles/secretmanager.secretAccessor`](https://docs.cloud.google.com/secret-manager/docs/access-control) |
 | `<target>-apply` | `roles/storage.objectUser` | `roles/secretmanager.secretAccessor` |
 
-`objectUser` on apply is untested. OpenTofu's docs [ask for Storage Object Admin](https://opentofu.org/docs/language/settings/backends/gcs/).
+`objectUser` was enough for real applies, although OpenTofu's docs [ask for Storage Object Admin](https://opentofu.org/docs/language/settings/backends/gcs/).
 
 If a target manages Google Cloud resources, grant those roles here too. Give its plan account read roles only.
 
@@ -203,15 +201,19 @@ If a target manages Google Cloud resources, grant those roles here too. Give its
 
 A secret holds one JSON object. Each name becomes an environment variable for the run.
 
-**Add the plan App's keys.** `jq` builds the JSON, so the private key needs no editing.
+**Find each App's installation ID.** Open https://github.com/settings/installations. Select **Configure** beside the App. The ID is the number at the end of the page's address.
+
+**Add the plan App's keys.** The command asks for the installation ID. `jq` builds the JSON, so the private key needs no editing.
 
 ```bash
-jq -n --arg id <app id> --arg installation <installation id> --rawfile key <key.pem> '{GITHUB_APP_ID: $id, GITHUB_APP_INSTALLATION_ID: $installation, GITHUB_APP_PEM_FILE: $key}' | gcloud secrets versions add github-plan --data-file=- --project=<project id>
+( printf 'Installation ID: ' && read -r installation && [[ $installation =~ ^[0-9]+$ ]] && payload=$(jq -n --arg id <app id> --arg installation "$installation" --rawfile key <key.pem> '{GITHUB_APP_ID: $id, GITHUB_APP_INSTALLATION_ID: $installation, GITHUB_APP_PEM_FILE: $key}') && printf '%s' "$payload" | gcloud secrets versions add github-plan --data-file=- --project=<project id> )
 ```
 
 **Add the apply App's keys** the same way, to `github-apply`.
 
 **Expected result:** `gcloud` [reports a new version](https://docs.cloud.google.com/secret-manager/docs/add-secret-version) each time.
+
+**If it ends with no message:** the ID wasn't a number, and nothing was stored. Run it again.
 
 **Delete both downloaded key files from your computer.** GitHub can issue a new key if you need one.
 
@@ -343,11 +345,13 @@ If your repository allows only selected actions, you may need to allow `google-g
 | `The secret … could not be read` | The name is wrong, the secret has no version, or the account lacks the role | Compare the `secret` input with steps 2 and 3 |
 | `must hold one JSON object of non-empty strings` | The payload has another shape | Add a new version as step 3 shows |
 | `holds a name that is not allowed` | A name is reserved or malformed | Rename it, then add a new version |
+| `failed to create OAuth token from GitHub App`, with `Not Found` | The secret holds a wrong installation ID | Add a new version as step 3 shows |
 
 ## The weekly check
 
 The `schedule` in the caller plans each target on `main`. **It fails with `Drift: <target> has changes`** when live settings differ from the code.
 
+- **It runs whatever is on `main`, with the plan identity and no comment.** Read [the gap this leaves](threat-model.md#who-can-run-the-workflows) if `main` needs no approval.
 - GitHub [notifies whoever last changed the `cron` line](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
 - Do not re-run a failed check, because Google refuses a re-run. Comment `/plan` on a pull request, or wait a week.
 - In a public repo, GitHub [disables a schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) after 60 days without activity.
