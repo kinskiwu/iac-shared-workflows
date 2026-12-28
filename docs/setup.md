@@ -1,6 +1,6 @@
 # Set up a repo
 
-By the end, commenting `/plan` on a pull request in your repo gets a reply. Read [Before you use it](../README.md#before-you-use-it) first.
+By the end, commenting `/plan` on a pull request in your repo gets a reply. Read [Before you use it](#before-you-use-it) first.
 
 You need:
 
@@ -9,6 +9,16 @@ You need:
 - GitHub Pro if the repo is private, for [environment branch limits](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
 
 A **target** is one folder of OpenTofu or Terraform code. You give it a name to use in comments, such as `staging`.
+
+## Before you use it
+
+- **Read the diff before you comment `/plan`.** Its code runs at once.
+- **Give bots and coding agents their own GitHub App.** A comment made with your login or token counts as yours.
+- **Set up a remote state backend** before you manage anything real. Nothing is kept between runs.
+- **Keep private data out of plans on a public repo.** The plan text is public.
+- **Check any cloud that already trusts your repo's GitHub tokens.** Pull request code can request one.
+
+[Who can run the workflows](threat-model.md#who-can-run-the-workflows) lists the gaps.
 
 ## 1. Pin your tools
 
@@ -136,6 +146,19 @@ GitHub warns that a commit SHA [can come from a fork](https://docs.github.com/en
 **Expected result:** an eyes reaction, then one reply for each target.
 
 If nothing happens, see [troubleshooting](troubleshooting.md#no-reply-at-all).
+
+## Comments
+
+| Comment | What it does |
+|---|---|
+| `/plan` | Plans every target |
+| `/plan <target>` | Plans one target |
+| `/apply <target> <commit> <fingerprint>` | Applies one target, if the changes still match |
+
+Put the command first, in lowercase, in a new comment. Edited comments don't count.
+
+- **Merge as soon as you see `Applied`.** Until then, your default branch doesn't match what's live.
+- **Finish one pull request before you plan the next.** Nothing locks a target between them.
 
 ## Use Terraform
 

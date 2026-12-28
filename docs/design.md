@@ -76,7 +76,7 @@ Pull request code can only hand text to the report job. By default, a comment ru
 
 ## How it works
 
-The README lists [the comments](../README.md#start-here), and [troubleshooting](troubleshooting.md) explains the replies.
+The setup guide lists [the comments](setup.md#comments), and [troubleshooting](troubleshooting.md) explains the replies.
 
 ### Gate
 
