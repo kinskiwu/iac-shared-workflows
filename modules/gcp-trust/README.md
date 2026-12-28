@@ -10,7 +10,7 @@ It grants no other role and creates no key. Grant each account its bucket and se
 
 **An apply removes other members that hold that role without an IAM condition.** The module owns the whole role on each account.
 
-[`main.tf`](main.tf) holds the two trust conditions. Google accepted them in one real project. No workflow has signed in through them yet.
+[`main.tf`](main.tf) holds the two trust conditions. In one real project, workflows signed in through both pools, and Google refused a run from another branch.
 
 ## Who applies it
 

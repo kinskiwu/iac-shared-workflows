@@ -31,8 +31,8 @@ Paste the last line back as a new comment to apply it. The two codes are the com
 
 **It isn't ready for real infrastructure.** You can try the whole flow with code that needs no credentials, such as the [test fixtures](tests/fixture).
 
-- **Google Cloud sign-in and vendor secrets** are built for v0.2, which isn't released. No workflow has signed in or read a real secret yet.
-- **State** isn't kept between runs unless your code sets up a remote backend. The workflows haven't run with one yet.
+- **Google Cloud sign-in and vendor secrets** are built for v0.2, which isn't released. They [ran in one real project](docs/design.md#live-tests).
+- **State** isn't kept between runs unless your code sets up a remote backend.
 - **Terraform** needs v0.2, and you [choose it per target](docs/setup.md#use-terraform). Terragrunt is planned for v0.3.
 
 ## Before you use it

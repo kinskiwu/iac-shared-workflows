@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.1 is released. v0.2 is built and not released. Google accepted its trust rules, but no workflow has signed in or read a real secret |
+| **Status** | v0.1 is released. v0.2 is built and not released. It has planned and applied in one real project, and two [live tests](#live-tests) are open |
 | **Author and approver** | Kinski Wu, approved 2026-12-24 |
 | **Related** | [Setup](setup.md), [threat model](threat-model.md), [Google Cloud](google-cloud.md) |
 
@@ -241,11 +241,11 @@ The owner decided these, beyond the choices above:
 - **Comments posted with the owner's token** are not refused. This is an [accepted risk](threat-model.md#who-can-run-the-workflows).
 - **Re-runs:** a comment run is never re-run, because a new comment does the same job.
 - **Newer commits:** `/plan` does not refuse a commit newer than the comment. The reply names the commit.
-- **The ruleset on `main`** will have no bypass, because the `agent-safeguards` repo check fails on one. No ruleset exists yet.
+- **The ruleset on `main`** requires a pull request and the `check` job, with no approval. It has no bypass, because the `agent-safeguards` repo check fails on one. `iac-infra` manages it.
 
 ## Verification
 
-The workflows have only planned and applied the [test fixtures](../tests/fixture). Those hold `terraform_data` resources and use local state.
+The self-test plans and applies the [test fixtures](../tests/fixture). Those hold `terraform_data` resources and use local state. The [live tests](#live-tests) use real GitHub settings and a remote state.
 
 | Claim | Evidence |
 |---|---|
@@ -255,39 +255,42 @@ The workflows have only planned and applied the [test fixtures](../tests/fixture
 | Each gate rule refuses, and odd API values never pass | `tests/test_plan.py`, `tests/test_apply.py` and `tests/test_tool_input.py`, offline |
 | Secret values are masked, and bad payloads export nothing | `tests/test_secret.py`, offline. `selftest.yml`, job `secret`, with a stub `gcloud` and made-up values |
 | The trust conditions and bindings are as written, and Google accepts them | `tests/test_gcp_trust.py`, with a mocked provider. Live test 1, in `iac-infra` |
+| The right runs sign in to Google, read a real secret, and plan and apply with a locked remote state | Live tests 2, 5 and 7 |
+| A run's token names the commenter, the called workflow's path and the environment as the trust conditions expect | Live tests 2 and 5 |
+| Google refuses a run from another branch and event | Live test 4 |
+| A second copy of an apply line waits its turn, then applies nothing | Live, in `iac-infra` |
 | `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15, with an early version |
 | `/plan` and `/apply` comments work with each tool | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 |
 | An agent App's `/plan` is ignored. A re-run is refused by the gate, and by the run job | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/45 |
 
 **Not proven yet:**
 
-- Google sign-in from a workflow, reading a real secret, and any refusal by Google.
-- The drift check, the fork refusal and queued applies, in a live run.
+- Google's refusal of a re-run, and a scheduled sign-in. Live tests 3 and 6 cover them.
+- A drift check that finds changes, and the fork refusal, in a live run.
 - A stranger's comment. The repo must be public first.
-- That an agent App cannot merge without the owner's approval. This needs the ruleset on `main`.
-- A provider from a registry, or a remote state backend with a lock.
 - A real apply of a Terraform action.
 
 **Before each tag, the owner runs `/plan` and `/apply` on a pull request here.** The self-test skips the comment checks. Nothing enforces this step.
 
 ### Live tests
 
-**Neither Google sign-in nor reading a real secret has run.** These tests need a real project. The owner runs them in `iac-infra`, before v0.2.0 is tagged.
+**Five of seven passed on 2026-12-27. Test 6 and the second part of test 3 are open.** The owner runs them in `iac-infra`, before v0.2.0 is tagged.
 
-| # | Test | Proves |
-|---|---|---|
-| 1 | Apply the trust root, then plan it again | Google accepts the conditions, the mappings and the bindings, and no changes are left |
-| 2 | `/plan github` replies with the imports | The right plan token gets in, the masked key signs in, and read-only bucket access is enough |
-| 3 | On that run, re-run only the run job | Google refuses a re-run that skips the gate |
-| 4 | From a throwaway branch, call `plan.yml` on `push` with the target `probe` and the real provider | Google refuses a wrong event and branch. Delete the branch and the environment `probe-plan` after |
-| 5 | The apply line works, and the next plan is clean | The right apply token gets in, and `roles/storage.objectUser` is enough. OpenTofu's docs [name Storage Object Admin](https://opentofu.org/docs/language/settings/backends/gcs/) |
-| 6 | Start the weekly check once by its schedule | A scheduled token gets in, and the plan is clean |
-| 7 | Apply a change to `archive_on_destroy` | Two sign-ins give one fingerprint on real repos |
+| # | Test | Proves | Result |
+|---|---|---|---|
+| 1 | Apply the trust root, then plan it again | Google accepts the conditions, the mappings and the bindings, and no changes are left | Passed. 15 added, then no changes |
+| 2 | `/plan github` replies with the imports | The right plan token gets in, the masked key signs in, and read-only bucket access is enough | Passed. 105 to import, and the log masks the App's values |
+| 3 | Re-run only the run job of a comment run. Then re-run a scheduled run | The job's first step refuses the comment re-run. It lets the scheduled one pass, so Google must refuse it | First part passed. Second part open |
+| 4 | From a throwaway branch, call `plan.yml` on `push` with the target `probe` and the real provider | Google refuses a wrong event and branch. Delete the branch and the environment `probe-plan` after | Passed. `The given credential is rejected by the attribute condition.` |
+| 5 | The apply line works, and the next plan is clean | The right apply token gets in, and `roles/storage.objectUser` is enough | Passed. 105 imported, then no changes |
+| 6 | Start the weekly check once by its schedule | A scheduled token gets in, and the plan is clean | Open |
+| 7 | Apply a change to `archive_on_destroy` | Two sign-ins give one fingerprint on real repos | Passed. 99 changed, then no changes |
 
-Two claims stay unproven even then:
+Three claims stay unproven even then:
 
 - Google's owner check on its own. The gate already stops a stranger's comment, so no such token reaches Google.
 - A plan token at the apply pool, and the reverse. The tests check the binding text only.
+- The apply pool's refusal of a re-run. `apply.yml` has no schedule, and its first step refuses a comment re-run.
 
 ## Releases
 
@@ -385,12 +388,9 @@ The [guide](google-cloud.md#5-add-the-inputs-to-your-caller) lists the three inp
 
 | Question | Answer now | Settled by |
 |---|---|---|
-| Does a comment run's token name the commenter as `actor_id`? | GitHub's docs say the actor [triggered the run](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts). They do not name comments | Live test 2 |
-| What is `job_workflow_ref` for a call pinned by SHA? | The path, `@`, then the ref. The docs show no such token. The condition drops everything after `@` | Live test 2 |
-| Do the `attribute.target` mapping and its binding work? | Google documents [the binding's form](https://docs.cloud.google.com/iam/docs/principal-identifiers), and nothing on a colon in the value | Live tests 1 and 2 |
-| Do both conditions accept the right token and refuse the wrong ones? | Google documents [`split` for mappings](https://docs.cloud.google.com/iam/docs/workload-identity-federation), not for conditions | Live tests 1 to 6 |
+| Does Google refuse a re-run? | The conditions require `run_attempt == '1'`. Google refused a wrong branch and event | Live test 3 |
 | Does Renovate bump a workflow pinned by SHA? | Yes, [if a version comment follows the SHA](https://docs.renovatebot.com/modules/manager/github-actions/). Renovate must be able to read this private repo | A look after v0.2.0 is tagged |
 | Can Terragrunt Stacks units plan and apply with saved plans? | Not known | v0.3 |
 | Which Terragrunt and OpenTofu versions work together? | Not known | v0.3 |
 
-**TL;DR:** the owner plans and applies from pull request comments. Reading the diff guards against bad code, and the fingerprint guards against change since the review. v0.2 is built and not released, and its Google sign-in has not run live.
+**TL;DR:** the owner plans and applies from pull request comments. Reading the diff guards against bad code, and the fingerprint guards against change since the review. v0.2 is built and not released.

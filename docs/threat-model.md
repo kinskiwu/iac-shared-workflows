@@ -19,10 +19,11 @@ What can go wrong when a comment runs a pull request's code, and what stops it.
 - **This repo's self-test** plans and applies the [test fixtures](../tests/fixture) with no comment. A bot's pull request can change those files, so its own code runs there. The trust conditions refuse such a run. The self-test skips forks.
 - **A schedule** can run a plan with no comment, on the default branch only.
 
-Four gaps remain:
+Five gaps remain:
 
 - **A tool with the owner's login or token counts as the owner.** It could open a pull request and apply it with no approval. The owner accepted this on 2026-12-24. Check which account each agent's `gh` uses.
 - **Someone who can add workflow files can skip the comment.** A workflow they write can call `apply.yml` on `push`, where nothing checks who asked. Google refuses that run, for a caller that signs in.
+- **A schedule runs merged code with the plan identity.** Where the default branch needs no approval, anyone who can merge can run code there that the owner never read. The [setup guide](setup.md#3-protect-your-default-branch) asks for one approval.
 - **The caller must keep `types: [created]`.** Anyone with write access can [edit the owner's comment](https://docs.github.com/en/communities/moderating-comments-and-conversations/managing-disruptive-comments#editing-a-comment). Without that line, the edited comment runs, and the gate still sees the owner as its author.
 - **v0.1.0 does not refuse re-runs.** Anyone with write access can re-run the owner's command there. A re-run of `/plan` plans the newest commit, read or not.
 
@@ -31,7 +32,7 @@ Four gaps remain:
 ## How to read the table
 
 - This page describes `main`. In v0.1.0, there is no Google sign-in, and the fingerprint covers every setting of a changed resource.
-- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). Google accepted the trust rules, but no workflow has signed in yet. No refusal by Google has run live.
+- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). The right runs signed in live, and Google refused a run from another branch. Its refusal of a re-run has not run live.
 - **OWASP** is the closest item in the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/top-10-for-agentic-applications-2026/): ASI02 Tool Misuse and Exploitation, ASI03 Identity and Privilege Abuse, ASI04 Agentic Supply Chain Vulnerabilities, ASI05 Unexpected Code Execution, ASI08 Cascading Failures, ASI09 Human-Agent Trust Exploitation.
 - A test name refers to [`tests/test_plan.py`](../tests/test_plan.py) or [`tests/test_apply.py`](../tests/test_apply.py). `mise run test` runs them.
 - A job name, such as `apply-stale`, refers to [`selftest.yml`](../.github/workflows/selftest.yml).
