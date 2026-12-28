@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 866" width="880" height="866" role="img" aria-labelledby="title desc">
+  <title id="title">How a run gets into Google Cloud</title>
+  <desc id="desc">Each run job asks GitHub for a short-lived OIDC token. The github-plan pool accepts plan.yml on main, started by your comment or a schedule. The github-apply pool accepts apply.yml on main, started by your comment only. Both accept a first attempt only. The token then gets one service account, matched by repo ID and environment. The plan account reads the state and a read-only key. The apply account reads and writes the state and reads the admin key.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; text-anchor: middle }
+    .title { font-size: 16px; font-weight: 600 }
+    .line { font-size: 14px; fill: #424a53 }
+    .label { font-size: 13.5px; fill: #424a53 }
+    .group { font-size: 15px; font-weight: 600; text-anchor: start }
+    .note { font-size: 14px; fill: #424a53; text-anchor: start }
+    .start { text-anchor: start }
+    .end { text-anchor: end }
+    .card { fill: #ffffff; stroke: #d0d7de }
+    .area { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.5 }
+    .inner { fill: #ffffff; stroke: #afb8c1; stroke-width: 1.5 }
+    .box { fill: #ffffff; stroke: #57606a; stroke-width: 1.5 }
+    .person { fill: #fff8c5; stroke: #9a6700; stroke-width: 2 }
+    .check { fill: #ddf4ff; stroke: #0969da; stroke-width: 2 }
+    .code { fill: #fbefff; stroke: #8250df; stroke-width: 2 }
+    .stop { fill: #ffebe9; stroke: #cf222e; stroke-width: 1.5; stroke-dasharray: 6 4 }
+    .fold { fill: #eaeef2; stroke: #57606a; stroke-width: 1.5 }
+    .arrow { stroke: #57606a; stroke-width: 1.75; fill: none; marker-end: url(#head) }
+    .head { fill: #57606a }
+    .face { fill: #9a6700 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3 }
+      .line, .label, .note { fill: #b7bfc8 }
+      .card { fill: #0d1117; stroke: #30363d }
+      .area { fill: #151b23; stroke: #484f58 }
+      .inner { fill: #0d1117; stroke: #484f58 }
+      .box { fill: #21262d; stroke: #8b949e }
+      .person { fill: #3b2e08; stroke: #d29922 }
+      .check { fill: #0c2d4a; stroke: #58a6ff }
+      .code { fill: #2d1f47; stroke: #a371f7 }
+      .stop { fill: #3c1618; stroke: #f85149 }
+      .fold { fill: #30363d; stroke: #8b949e }
+      .arrow { stroke: #9da7b1 }
+      .head { fill: #9da7b1 }
+      .face { fill: #d29922 }
+    }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10Z"/></marker>
+  </defs>
+  <rect class="card" x="0.5" y="0.5" width="879" height="865" rx="10"/>
+  <rect class="area" x="20" y="148" width="840" height="292" rx="8"/>
+  <text class="group" x="36" y="173">modules/gcp-trust</text>
+  <rect class="area" x="20" y="500" width="840" height="184" rx="8"/>
+  <text class="group" x="36" y="525">Created by your trust root</text>
+  <rect class="code" x="40" y="24" width="360" height="66" rx="4"/>
+  <text class="title" x="220" y="52.5">plan.yml run job</text>
+  <text class="line" x="220" y="72.5">may run code nobody has approved</text>
+  <rect class="code" x="480" y="24" width="360" height="66" rx="4"/>
+  <text class="title" x="660" y="52.5">apply.yml run job</text>
+  <text class="line" x="660" y="72.5">runs the commit you approved</text>
+  <path class="arrow" d="M220 90L220 196"/>
+  <text class="label start" x="230" y="124">OIDC token</text>
+  <path class="arrow" d="M660 90L660 196"/>
+  <text class="label start" x="670" y="124">OIDC token</text>
+  <rect class="check" x="40" y="196" width="360" height="96" rx="4"/>
+  <text class="title" x="220" y="230">Pool github-plan</text>
+  <text class="line" x="220" y="250">a repo you own, plan.yml, main, first attempt,</text>
+  <text class="line" x="220" y="269">from your comment or a schedule</text>
+  <rect class="check" x="480" y="196" width="360" height="96" rx="4"/>
+  <text class="title" x="660" y="230">Pool github-apply</text>
+  <text class="line" x="660" y="250">a repo you own, apply.yml, main, first attempt,</text>
+  <text class="line" x="660" y="269">from your comment only</text>
+  <path class="arrow" d="M220 292L220 348"/>
+  <text class="label start" x="230" y="324">repo ID + environment</text>
+  <path class="arrow" d="M660 292L660 348"/>
+  <text class="label start" x="670" y="324">repo ID + environment</text>
+  <rect class="box" x="40" y="348" width="360" height="72" rx="4"/>
+  <text class="title" x="220" y="379.5">Service account &lt;target&gt;-plan</text>
+  <text class="line" x="220" y="399.5">for environment &lt;target&gt;-plan</text>
+  <rect class="box" x="480" y="348" width="360" height="72" rx="4"/>
+  <text class="title" x="660" y="379.5">Service account &lt;target&gt;-apply</text>
+  <text class="line" x="660" y="399.5">for environment &lt;target&gt;</text>
+  <path class="arrow" d="M240 420L240 546"/>
+  <text class="label end" x="230" y="474">reads</text>
+  <path class="arrow" d="M372 420L372 549"/>
+  <text class="label end" x="362" y="474">reads</text>
+  <path class="arrow" d="M508 420L508 549"/>
+  <text class="label start" x="518" y="474">reads and writes</text>
+  <path class="arrow" d="M640 420L640 546"/>
+  <text class="label start" x="650" y="474">reads</text>
+  <rect class="box" x="40" y="546" width="240" height="110" rx="4"/>
+  <text class="title" x="160" y="596.5">Plan secret</text>
+  <text class="line" x="160" y="616.5">read-only vendor key</text>
+  <path class="box" d="M330 555V647A110 9 0 0 0 550 647V555"/>
+  <ellipse class="box" cx="440" cy="555" rx="110" ry="9"/>
+  <text class="title" x="440" y="603.5">State bucket</text>
+  <text class="line" x="440" y="623.5">one per target</text>
+  <rect class="box" x="600" y="546" width="240" height="110" rx="4"/>
+  <text class="title" x="720" y="596.5">Apply secret</text>
+  <text class="line" x="720" y="616.5">admin vendor key</text>
+  <path class="arrow" d="M240 656L240 750"/>
+  <text class="label end" x="230" y="722">its key reads</text>
+  <path class="arrow" d="M640 656L640 750"/>
+  <text class="label start" x="650" y="722">its key changes</text>
+  <rect class="box" x="40" y="750" width="800" height="56" rx="4"/>
+  <text class="title" x="440" y="773.5">What you manage</text>
+  <text class="line" x="440" y="793.5">such as GitHub settings</text>
+  <rect class="code" x="24" y="830" width="22" height="16" rx="3"/>
+  <text class="note" x="56" y="843">Runs the pull request's code</text>
+</svg>
