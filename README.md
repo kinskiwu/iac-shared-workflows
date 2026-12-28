@@ -8,32 +8,34 @@ They're built for a repo with one owner. Only that person's comments count, so t
 
 ## What it looks like
 
-This is a real change from my private `iac-infra` repo, which manages my GitHub repos. It makes a pull request there need an approval. I commented `/plan github`, where `github` is a target: the name you give one folder of code. The reply, with the plan text trimmed:
+This is a real change from my private `iac-infra` repo, which manages my GitHub repos. It put shared rules on my active repos, this one included, and took one off an archived repo. I commented `/plan github`, where `github` is a target: the name you give one folder of code. The reply, with the plan text trimmed and the codes shortened:
 
-```text
-Plan: github @ ccc6c81
-0 to add, 1 to change, 0 to destroy.
+```diff
+Plan: github @ c01d2c9
+12 to add, 11 to change, 1 to destroy.
 
-  # module.repo["iac-infra"].github_repository_ruleset.main[0] will be updated in-place
-~   resource "github_repository_ruleset" "main" {
-~       rules {
-~           pull_request {
-~               dismiss_stale_reviews_on_push     = false -> true
-~               required_approving_review_count   = 0 -> 1
-            }
-        }
+  # module.repo["agent-safeguards-archive"].github_repository_ruleset.tags[0] will be destroyed
+-   resource "github_repository_ruleset" "tags" {
+-       enforcement = "active" -> null
+-       name        = "protect-version-tags" -> null
+    }
+
+  # module.repo["iac-shared-workflows"].github_repository_ruleset.tags[0] will be created
++   resource "github_repository_ruleset" "tags" {
++       enforcement = "active"
++       name        = "protect-version-tags"
     }
 
 To apply this exact plan, comment:
 
-/apply github ccc6c811782c0480333c5cf746ac8c774aeafe91 a12adfb8e256e9f6
+/apply github c01d2c9… 4e179dc…
 ```
 
 The two codes are the commit and [the fingerprint](docs/design.md#fingerprint), a hash of the changes. I pasted that last line back as a comment and got this:
 
 ```text
-🟢 Applied: github @ ccc6c81
-0 added, 1 changed, 0 destroyed. A fresh plan shows no changes.
+🟢 Applied: github @ c01d2c9
+12 added, 11 changed, 1 destroyed. A fresh plan shows no changes.
 Merge this pull request now.
 ```
 
