@@ -8,6 +8,7 @@
 - A real apply of a Terraform action.
 - Google's owner check on its own. The gate already stops a stranger's comment, so no such token reaches Google.
 - A plan token at the apply pool, and the reverse. The tests check the binding text only.
+- Google's refusal of a comment run's re-run. The run job's first step stops it before Google sees it.
 - Any refusal by the apply pool. Live tests 3 and 4 used the plan pool. `apply.yml` has no schedule, and its first step refuses a comment re-run before Google sees it.
 
 ## Evidence
@@ -26,7 +27,7 @@ The self-test runs on three of the [test fixtures](../tests/fixture). They hold 
 | A run's token names the commenter, the called workflow's path and the environment as the trust conditions expect | Live tests 2 and 5 |
 | A scheduled run signs in as the plan identity and finds no changes | Live test 6 |
 | The plan pool refuses a `push` run from another branch | Live test 4 |
-| The plan pool refuses a re-run. It accepted the first attempt of the same scheduled run | Live tests 3 and 6 |
+| The plan pool refuses a scheduled run's re-run. It accepted the same run's first attempt | Live tests 3 and 6 |
 | A second copy of an apply line waits its turn, then applies nothing | Live, in a private repo |
 | `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15, with an early version |
 | `/plan` and `/apply` comments work with each tool | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 |
