@@ -278,7 +278,7 @@ Team use requires adapting command authorization, review approval and any Google
 
 CI covers fingerprints, stale-plan refusal, gate rules and secret handling with both tools. Live runs cover comments, Google Cloud sign-in and remote-state applies.
 
-**Not proven live:** any refusal by the apply pool, Google's refusal of a re-run, and a scheduled sign-in. [Verification](verification.md) gives the evidence for each claim and lists every gap.
+**Not proven live:** any refusal by the apply pool, and Google's refusal of a re-run. [Verification](verification.md) gives the evidence for each claim and lists every gap.
 
 ### Live tests
 

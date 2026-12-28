@@ -2,10 +2,10 @@
 
 ## Not proven
 
-- Google's refusal of a re-run, and a scheduled sign-in. Live tests 3 and 6 would cover them.
+- Google's refusal of a re-run. Live test 3 would cover it.
 - A drift check that finds changes, in a live run.
 - The fork refusal, in a live run.
-- A stranger's comment, in a live run. The repo must be public first.
+- A stranger's comment, in a live run.
 - A real apply of a Terraform action.
 - Google's owner check on its own. The gate already stops a stranger's comment, so no such token reaches Google.
 - A plan token at the apply pool, and the reverse. The tests check the binding text only.
@@ -25,6 +25,7 @@ The self-test runs on three of the [test fixtures](../tests/fixture). They hold 
 | The trust conditions and bindings are as written, and Google accepts them | `tests/test_gcp_trust.py`, with a mocked provider. Live test 1 |
 | The right runs sign in to Google, read a real secret, and plan and apply with a remote state. Apply takes the state lock | Live tests 2, 5 and 7 |
 | A run's token names the commenter, the called workflow's path and the environment as the trust conditions expect | Live tests 2 and 5 |
+| A scheduled run signs in as the plan identity and finds no changes | Live test 6 |
 | The plan pool refuses a `push` run from another branch | Live test 4 |
 | A second copy of an apply line waits its turn, then applies nothing | Live, in a private repo |
 | `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15, with an early version |
@@ -44,5 +45,5 @@ These run in a private repo that manages GitHub settings with these workflows.
 | 3 | Re-run only the run job of a comment run. Then re-run a scheduled run | The job's first step refuses the comment re-run. It lets the scheduled one pass, so Google must refuse it | First part passed. Second part not run |
 | 4 | From a throwaway branch, call `plan.yml` on `push` with the real provider | Google refuses a wrong event and branch | Passed. `The given credential is rejected by the attribute condition.` |
 | 5 | The apply line works, and the next plan is clean | The right apply token gets in, and `roles/storage.objectUser` is enough | Passed |
-| 6 | Start the weekly check once by its schedule | A scheduled token gets in, and the plan is clean | Not run |
+| 6 | Start the weekly check once by its schedule | A scheduled token gets in, and the plan is clean | Passed |
 | 7 | Change one setting on many live objects | Two sign-ins give one fingerprint on real repos | Passed |
