@@ -1,6 +1,6 @@
 {
   "extends": [
     "config:recommended",
-    "github>kinskiwu/agent-safeguards//renovate/default#v0.16.0"
+    "github>kinskiwu/agent-safeguards//renovate/default#v0.18.0"
   ]
 }
