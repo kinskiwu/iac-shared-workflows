@@ -14,7 +14,7 @@ flowchart TB
         ask(["Owner reads the code change<br/>and comments /plan"])
         plan["Plan workflow works out what would change,<br/>without changing anything"]
         reply["Reply shows the plan<br/>and an /apply line for exactly that plan"]
-        approve(["Owner reads the plan, approves,<br/>and comments the /apply line"])
+        approve(["Owner reads the plan, approves the<br/>pull request, and comments the /apply line"])
         gate{{"Check 1: is this commit the newest, up to date<br/>with main, and approved by the owner?"}}
         again["Apply workflow plans again"]
         same{{"Check 2: are the changes the same<br/>as in the plan the owner read?"}}
