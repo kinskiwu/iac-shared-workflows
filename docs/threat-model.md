@@ -107,7 +107,7 @@ Anyone with write access can [re-run a workflow run](https://docs.github.com/en/
 
 1. The gate refuses it.
 2. A re-run of only the run job, or of failed jobs, can skip the gate. The run job's first step then fails, before any pull request code runs.
-3. Google refuses it again, for a caller that signs in. This refusal has not run live.
+3. Google refuses it again, for a caller that signs in. The plan pool [refused a scheduled run's re-run](verification.md#live-tests) in a live test.
 
 **v0.1.0 does not refuse re-runs, so upgrade from it.** A run it started can still be re-run for up to 30 days after that run.
 
