@@ -10,6 +10,7 @@ So I built two GitHub Actions workflows that any of my repos can call. One runs 
 %%{init: {'theme':'base','themeVariables':{'primaryColor':'#ffffff','primaryTextColor':'#1f2328','primaryBorderColor':'#57606a','lineColor':'#7d8590','clusterBkg':'#eef1f4','clusterBorder':'#7d8590','titleColor':'#1f2328','edgeLabelBackground':'#eef1f4','useGradient':false,'dropShadow':'none'},'themeCSS':'.edgeLabel rect, .edgeLabel .background {opacity: 1 !important; fill-opacity: 1 !important;}','flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
 flowchart TB
     subgraph card[" "]
+        direction TB
         ask(["Owner reads the code change<br/>and comments /plan"])
         plan["Plan workflow works out what would change,<br/>without changing anything"]
         reply["Reply shows the plan<br/>and an /apply line for exactly that plan"]
@@ -38,7 +39,9 @@ flowchart TB
 
 The rounded boxes are you, the repo's owner. The rest is automatic, and nobody else's comments count.
 
-**Two checks stop an apply you didn't review.** The first looks at the pull request: its newest commit, your approval, and no conflicts with the default branch. The second plans again, and stops if the changes differ from the ones you read.
+**Two checks stop an apply you didn't review.** The first needs the newest commit, your approval, and an up-to-date branch without conflicts. The second plans again, and stops if [the changes differ](docs/threat-model.md#the-fingerprint) from the ones you read.
+
+If you opened the pull request, your `/apply` comment counts as the approval.
 
 ## What it looks like
 
