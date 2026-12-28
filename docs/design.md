@@ -255,9 +255,9 @@ The self-test plans and applies the [test fixtures](../tests/fixture). Those hol
 | Each gate rule refuses, and odd API values never pass | `tests/test_plan.py`, `tests/test_apply.py` and `tests/test_tool_input.py`, offline |
 | Secret values are masked, and bad payloads export nothing | `tests/test_secret.py`, offline. `selftest.yml`, job `secret`, with a stub `gcloud` and made-up values |
 | The trust conditions and bindings are as written, and Google accepts them | `tests/test_gcp_trust.py`, with a mocked provider. Live test 1, in `iac-infra` |
-| The right runs sign in to Google, read a real secret, and plan and apply with a locked remote state | Live tests 2, 5 and 7 |
+| The right runs sign in to Google, read a real secret, and plan and apply with a remote state. Apply takes the state lock | Live tests 2, 5 and 7 |
 | A run's token names the commenter, the called workflow's path and the environment as the trust conditions expect | Live tests 2 and 5 |
-| Google refuses a run from another branch and event | Live test 4 |
+| The plan pool refuses a `push` run from another branch | Live test 4 |
 | A second copy of an apply line waits its turn, then applies nothing | Live, in `iac-infra` |
 | `/apply` is refused without approval, and works with it | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/15, with an early version |
 | `/plan` and `/apply` comments work with each tool | Live, on https://github.com/kinskiwu/iac-shared-workflows/pull/27 |
@@ -290,7 +290,7 @@ Three claims stay unproven even then:
 
 - Google's owner check on its own. The gate already stops a stranger's comment, so no such token reaches Google.
 - A plan token at the apply pool, and the reverse. The tests check the binding text only.
-- The apply pool's refusal of a re-run. `apply.yml` has no schedule, and its first step refuses a comment re-run.
+- Any refusal by the apply pool. Live test 4 used the plan pool. `apply.yml` has no schedule, and its first step refuses a comment re-run.
 
 ## Releases
 
@@ -388,7 +388,7 @@ The [guide](google-cloud.md#5-add-the-inputs-to-your-caller) lists the three inp
 
 | Question | Answer now | Settled by |
 |---|---|---|
-| Does Google refuse a re-run? | The conditions require `run_attempt == '1'`. Google refused a wrong branch and event | Live test 3 |
+| Does Google refuse a re-run? | The conditions require `run_attempt == '1'`. The plan pool refused a `push` run from another branch | Live test 3 |
 | Does Renovate bump a workflow pinned by SHA? | Yes, [if a version comment follows the SHA](https://docs.renovatebot.com/modules/manager/github-actions/). Renovate must be able to read this private repo | A look after v0.2.0 is tagged |
 | Can Terragrunt Stacks units plan and apply with saved plans? | Not known | v0.3 |
 | Which Terragrunt and OpenTofu versions work together? | Not known | v0.3 |

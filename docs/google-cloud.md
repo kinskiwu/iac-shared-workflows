@@ -345,7 +345,7 @@ If your repository allows only selected actions, you may need to allow `google-g
 | `The secret … could not be read` | The name is wrong, the secret has no version, or the account lacks the role | Compare the `secret` input with steps 2 and 3 |
 | `must hold one JSON object of non-empty strings` | The payload has another shape | Add a new version as step 3 shows |
 | `holds a name that is not allowed` | A name is reserved or malformed | Rename it, then add a new version |
-| `failed to create OAuth token from GitHub App`, with `Not Found` | The secret holds a wrong installation ID | Add a new version as step 3 shows |
+| `failed to create OAuth token from GitHub App`, with `Not Found` | The secret likely holds a wrong installation ID | Add a new version as step 3 shows |
 
 ## The weekly check
 
@@ -353,7 +353,7 @@ The `schedule` in the caller plans each target on `main`. **It fails with `Drift
 
 - **It runs whatever is on `main`, with the plan identity and no comment.** Read [the gap this leaves](threat-model.md#who-can-run-the-workflows) if `main` needs no approval.
 - GitHub [notifies whoever last changed the `cron` line](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
-- Do not re-run a failed check, because Google refuses a re-run. Comment `/plan` on a pull request, or wait a week.
+- Do not re-run a failed check. The trust conditions refuse a re-run, though [that test is open](design.md#live-tests). Comment `/plan` on a pull request, or wait a week.
 - In a public repo, GitHub [disables a schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) after 60 days without activity.
 
 ## Add a target

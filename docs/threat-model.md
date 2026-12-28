@@ -32,7 +32,7 @@ Five gaps remain:
 ## How to read the table
 
 - This page describes `main`. In v0.1.0, there is no Google sign-in, and the fingerprint covers every setting of a changed resource.
-- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). The right runs signed in live, and Google refused a run from another branch. Its refusal of a re-run has not run live.
+- **With sign-in** marks a control for a caller that signs in to [Google Cloud](google-cloud.md). The right runs signed in live, and the plan pool refused a `push` run from another branch. Its refusal of a re-run, and any refusal by the apply pool, have not run live.
 - **OWASP** is the closest item in the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/top-10-for-agentic-applications-2026/): ASI02 Tool Misuse and Exploitation, ASI03 Identity and Privilege Abuse, ASI04 Agentic Supply Chain Vulnerabilities, ASI05 Unexpected Code Execution, ASI08 Cascading Failures, ASI09 Human-Agent Trust Exploitation.
 - A test name refers to [`tests/test_plan.py`](../tests/test_plan.py) or [`tests/test_apply.py`](../tests/test_apply.py). `mise run test` runs them.
 - A job name, such as `apply-stale`, refers to [`selftest.yml`](../.github/workflows/selftest.yml).
