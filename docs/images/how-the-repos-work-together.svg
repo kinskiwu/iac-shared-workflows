@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 812" width="860" height="812" role="img" aria-labelledby="title desc">
+  <title id="title">How iac-infra and iac-shared-workflows work together</title>
+  <desc id="desc">The owner comments on a pull request in iac-infra. Its iac.yml calls plan.yml or apply.yml in iac-shared-workflows. Each has a gate job that checks the comment and a run job. A plan reads the GitHub repos with a read-only key. An apply plans again and changes the repos only if nothing differs from what the owner read.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; text-anchor: middle }
+    .title { font-size: 16px; font-weight: 600 }
+    .line { font-size: 14px; fill: #424a53 }
+    .label { font-size: 13px; fill: #424a53 }
+    .group { font-size: 15px; font-weight: 600; text-anchor: start }
+    .card { fill: #ffffff; stroke: #d0d7de }
+    .area { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.5 }
+    .box { fill: #ffffff; stroke: #57606a; stroke-width: 1.5 }
+    .person { fill: #fff8c5; stroke: #9a6700; stroke-width: 2 }
+    .check { fill: #ddf4ff; stroke: #0969da; stroke-width: 2 }
+    .stop { fill: #ffebe9; stroke: #cf222e; stroke-width: 1.5; stroke-dasharray: 6 4 }
+    .admin { fill: #ffffff; stroke: #1f2328; stroke-width: 3 }
+    .fold { fill: #eaeef2; stroke: #57606a; stroke-width: 1.5 }
+    .arrow { stroke: #57606a; stroke-width: 1.75; fill: none; marker-end: url(#head) }
+    .icon { fill: none; stroke: #57606a; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
+    .face { fill: #9a6700 }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#57606a"/></marker>
+  </defs>
+  <rect class="card" x="0.5" y="0.5" width="859" height="811" rx="10"/>
+  <rect class="area" x="40" y="126" width="780" height="214" rx="8"/>
+  <text class="group" x="56" y="152">iac-infra</text>
+  <text class="label" x="56" y="171" style="text-anchor:start">What should exist</text>
+  <rect class="area" x="40" y="378" width="780" height="292" rx="8"/>
+  <text class="group" x="56" y="404">iac-shared-workflows</text>
+  <text class="label" x="56" y="423" style="text-anchor:start">How it changes</text>
+  <rect class="person" x="260" y="28" width="340" height="66" rx="14"/>
+  <text class="title" x="430" y="57">Owner comments</text>
+  <text class="line" x="430" y="76">/plan or /apply</text>
+  <circle class="face" cx="290" cy="53" r="6.5"/>
+  <path class="face" d="M278 73a12 11 0 0 1 24 0Z"/>
+  <path class="box" d="M220 148H624L640 164V214H220Z"/>
+  <path class="fold" d="M624 148V164H640Z"/>
+  <text class="title" x="430" y="177">Pull request</text>
+  <text class="line" x="430" y="196">OpenTofu code for my GitHub settings</text>
+  <path class="box" d="M75 254H769L785 270V320H75Z"/>
+  <path class="fold" d="M769 254V270H785Z"/>
+  <text class="title" x="430" y="283">iac.yml</text>
+  <text class="line" x="430" y="302">calls the shared workflows, pinned to one commit</text>
+  <path class="check" d="M97 440H383L405 477L383 514H97L75 477Z"/>
+  <text class="title" x="240" y="473">plan.yml: gate job</text>
+  <text class="line" x="240" y="492">stops unless it's the owner</text>
+  <path class="check" d="M477 440H763L785 477L763 514H477L455 477Z"/>
+  <text class="title" x="620" y="473">apply.yml: gate job</text>
+  <text class="line" x="620" y="492">also needs the newest commit, approved</text>
+  <rect class="box" x="75" y="556" width="330" height="92" rx="4"/>
+  <text class="title" x="240" y="588.5">Run job</text>
+  <text class="line" x="240" y="607.5">plans with a read-only key,</text>
+  <text class="line" x="240" y="626.5">and changes nothing</text>
+  <rect class="box" x="455" y="556" width="330" height="92" rx="4"/>
+  <text class="title" x="620" y="588.5">Run job</text>
+  <text class="line" x="620" y="607.5">plans again, and applies only if</text>
+  <text class="line" x="620" y="626.5">it matches what the owner read</text>
+  <rect class="box" x="87" y="710" width="686" height="62" rx="4"/>
+  <rect class="box" x="81" y="716" width="698" height="62" rx="4"/>
+  <rect class="box" x="75" y="722" width="710" height="62" rx="4"/>
+  <text class="title" x="430" y="749">My GitHub repos</text>
+  <text class="line" x="430" y="768">settings and rulesets</text>
+  <path class="arrow" d="M430 94L430 148"/>
+  <path class="arrow" d="M430 214L430 254"/>
+  <path class="arrow" d="M240 320L240 440"/>
+  <text class="label" x="250" y="397" style="text-anchor:start">/plan</text>
+  <path class="arrow" d="M240 514L240 556"/>
+  <text class="label" x="250" y="538" style="text-anchor:start">passes</text>
+  <path class="arrow" d="M240 648L240 710"/>
+  <text class="label" x="250" y="692" style="text-anchor:start">reads</text>
+  <path class="arrow" d="M620 320L620 440"/>
+  <text class="label" x="610" y="397" style="text-anchor:end">/apply</text>
+  <path class="arrow" d="M620 514L620 556"/>
+  <text class="label" x="610" y="538" style="text-anchor:end">passes</text>
+  <path class="arrow" d="M620 648L620 710"/>
+  <text class="label" x="610" y="692" style="text-anchor:end">changes</text>
+</svg>
