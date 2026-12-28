@@ -65,6 +65,6 @@ If you use Google Cloud, adapt its trust rules too. See [authorization decisions
 - [Troubleshooting](docs/troubleshooting.md): what each reply means
 - [Changelog](CHANGELOG.md): what each release changes
 
-To contribute, [activate mise](https://mise.jdx.dev/getting-started.html) and run `mise install` once. Run `mise run check` before pushing.
+To work on this repo, [activate mise](https://mise.jdx.dev/getting-started.html) and run `mise install` once. Run `mise run check` before pushing.
 
 [MIT](LICENSE)
