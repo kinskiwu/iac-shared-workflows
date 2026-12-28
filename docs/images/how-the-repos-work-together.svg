@@ -40,7 +40,7 @@
   <text class="line" x="430" y="196">OpenTofu code for my GitHub settings</text>
   <path class="box" d="M75 254H769L785 270V320H75Z"/>
   <path class="fold" d="M769 254V270H785Z"/>
-  <text class="title" x="430" y="283">iac.yml</text>
+  <text class="title" x="430" y="283">iac.yml on main</text>
   <text class="line" x="430" y="302">calls the shared workflows, pinned to one commit</text>
   <path class="check" d="M97 440H383L405 477L383 514H97L75 477Z"/>
   <text class="title" x="240" y="473">plan.yml: gate job</text>

@@ -29,7 +29,7 @@ My private repo `iac-infra` keeps my GitHub settings as code. It calls these wor
 
 ![The owner comments on a pull request in iac-infra. Its iac.yml calls plan.yml or apply.yml in iac-shared-workflows. A gate job checks the comment, then a run job reads or changes the GitHub repos.](docs/images/how-the-repos-work-together.svg)
 
-**The calling repo says what should exist, and this repo controls how it changes.** The job that runs pull request code can't write to the repo or its pull requests. The two jobs that can never check out code.
+**The calling repo says what should exist, and this repo controls how it changes.** The GitHub token in the job that runs pull request code can't write to the repo or its pull requests. The two jobs that can write never check out code.
 
 `iac-infra` runs on v0.2 today, which isn't released yet.
 
