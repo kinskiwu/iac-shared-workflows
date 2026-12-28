@@ -21,7 +21,9 @@ A **target** is one root folder and its two GitHub environments, `<target>-plan`
 
 ## Why not an existing tool
 
-**Chosen: two reusable workflows, built here.** GitHub Actions already has the pull request, a queue and a short-lived identity for each run, so there is nothing to host. It has two costs:
+The alternatives are Terraform automation and collaboration software (TACOS), such as Atlantis and OpenTaco, and ready-made actions.
+
+**Chosen: two reusable workflows, built here.** GitHub Actions already has the pull request, a queue and a short-lived identity for each run. There is nothing to host. It has two costs:
 
 - **Every bug and security fix is the owner's to make.**
 - **Nothing locks a target between pull requests.** Atlantis [locks a directory from plan until merge](https://www.runatlantis.io/docs/locking.html). Here the owner [finishes one pull request before planning the next](threat-model.md#two-pull-requests-at-once).
@@ -29,7 +31,7 @@ A **target** is one root folder and its two GitHub environments, `<target>-plan`
 | Alternative | Why not |
 |---|---|
 | [`dflook/terraform-github-actions`](https://github.com/dflook/terraform-github-actions/tree/main/terraform-apply) | The closest one: no server, and it plans again before it applies. It runs pull request code in the same job as a token that can write to the pull request. Its docs leave who may comment to the caller |
-| OpenTaco without its backend | It locks each pull request, but a clashing apply fails instead of waiting in a queue ([backendless mode](https://docs.opentaco.dev/ce/howto/backendless-mode)) |
+| OpenTaco without its backend | It locks a project to one pull request, but a clashing apply fails instead of waiting in a queue ([backendless mode](https://docs.opentaco.dev/ce/howto/backendless-mode)) |
 | OpenTaco with its backend | Needs several services with PostgreSQL ([self-hosting](https://docs.opentaco.dev/self-hosting/docker-compose.md)), and a WorkOS account ([configuration](https://docs.opentaco.dev/self-hosting/configuration.md)) |
 | Atlantis | A server to run, usually with credentials to the infrastructure. Its docs advise against using it on public repos ([security](https://www.runatlantis.io/docs/security.html)) |
 | tfaction | Applies when the pull request merges ([overview](https://suzuki-shunsuke.github.io/tfaction/docs/overview)) |
@@ -175,11 +177,11 @@ The groups sit on the run job, so a stranger's comment cannot cancel the owner's
 
 ## Google Cloud access
 
-Google checks each sign-in, so a changed or misused workflow elsewhere gets no identity. It cannot see the approval, the commit or the fingerprint. Only the gate checks those.
+A run signs in with an OIDC token: a short-lived, signed statement from GitHub about which run is asking. Google checks each sign-in, so a changed or misused workflow elsewhere gets no identity. It cannot see the approval, the commit or the fingerprint. Only the gate checks those.
 
 ### Who can reach what
 
-![Each run job trades a GitHub token for one service account. The plan pool accepts plan.yml and leads to an account that reads the state and a read-only key. The apply pool accepts apply.yml and leads to an account that writes the state and reads the admin key.](images/cloud-sign-in.svg)
+![Each run job trades a short-lived OIDC token for one service account. The plan pool accepts plan.yml and leads to an account that reads the state and a read-only key. The apply pool accepts apply.yml and leads to an account that writes the state and reads the admin key.](images/cloud-sign-in.svg)
 
 **Code you haven't approved can reach the read-only side only.** It can still read the state and the read-only key, and [send them elsewhere](threat-model.md#pull-request-code). Reading the diff before `/plan` is the guard.
 
@@ -266,7 +268,7 @@ The `tool` input picks OpenTofu, the default, or Terraform. The version comes fr
 
 ## Verification
 
-CI proves the fingerprint, the gate rules, the secret handling and the stale-plan refusal, with both tools. Live runs prove the comment flow, the Google Cloud sign-in and applies against a remote state.
+CI proves the fingerprint and the stale-plan refusal with both tools, and the gate rules and the secret handling. Live runs prove the comment flow, the Google Cloud sign-in and applies against a remote state.
 
 **Not proven live:** any refusal by the apply pool, Google's refusal of a re-run, and a scheduled sign-in. [Verification](verification.md) gives the evidence for each claim and lists every gap.
 
@@ -276,7 +278,7 @@ CI proves the fingerprint, the gate rules, the secret handling and the stale-pla
 
 ## Releases
 
-- **`main`** takes changes only from pull requests that pass the `check` job. It requires no approval, because the repo has one owner.
+- **`main`** takes changes only from pull requests that pass the `check` job. It requires no approval. A merge here changes nothing for a consumer until its owner [checks the new commit](setup.md#check-the-pinned-commit) and moves the pin.
 - **Tags** are `vX.Y.Z` on `main`. A breaking input change is a major release.
 - **Consumers** pin each workflow by full commit SHA. The commit [must be on `main`](setup.md#check-the-pinned-commit). To roll back, they pin the previous one.
 - **Renovate** can bump a SHA pin, [if a version comment follows it](https://docs.renovatebot.com/modules/manager/github-actions/).
