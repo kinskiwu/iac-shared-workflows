@@ -8,7 +8,7 @@
 - Long plan text is cut at a line end.
 - Sign in to Google Cloud and load vendor secrets with three optional inputs.
 - A re-run of a comment command never plans or applies again. Comment the command again. Re-running only the report job repeats the old reply.
-- When an apply fails or is cancelled before its apply step, the reply says it never started. A run that never got a runner keeps the old warning.
+- When an apply fails or is cancelled before its apply step, the reply says it never started. A re-run, or a run that never got a runner, keeps the old warning.
 - Both gates ignore edited and deleted comments, whatever `types` the caller lists.
 
 ## v0.1.0 (2026-12-24)
