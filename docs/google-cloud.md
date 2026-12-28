@@ -10,6 +10,7 @@ By the end, `/plan` signs in to Google Cloud and reads its vendor keys from Secr
 
 - Give the plan account read-only access.
 - Give it its own read-only vendor credential.
+- Keep write-capable credentials out of the state, because a plan can read it.
 - Read the diff before you comment.
 
 ## You need
@@ -47,7 +48,7 @@ The [free tier](https://docs.cloud.google.com/free/docs/free-cloud-features) cov
 
 ## 2. Apply the trust root
 
-The trust root decides which runs get your cloud. It also creates each target's state bucket and two secrets.
+The trust root is a small folder of code. It decides which runs get your cloud, and creates each target's state bucket and two secrets. [A picture](design.md#who-can-reach-what) shows how the parts connect.
 
 **Apply this root by hand. Never apply it from these workflows.**
 
@@ -166,7 +167,7 @@ gh api users/<owner> --jq .id
 gh api repos/<owner>/<repo> --jq .id
 ```
 
-**Sign in with your own login, then apply.** Your Git must be able to read this repository.
+**Sign in with your own login, then apply.**
 
 ```bash
 gcloud auth application-default login
@@ -200,6 +201,12 @@ If a target manages Google Cloud resources, grant those roles here too. Give its
 ## 3. Store the two secrets
 
 A secret holds one JSON object. Each name becomes an environment variable for the run.
+
+**Create the two GitHub Apps.**
+
+1. [Register each App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) on your account. Give the plan App read-only permissions. Give the apply App write access to what the target manages, and nothing else.
+2. [Generate a private key](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps) for each App, and note its App ID.
+3. [Install both](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app) on your account.
 
 **Find each App's installation ID.** Open https://github.com/settings/installations. Select **Configure** beside the App. The ID is the number at the end of the page's address.
 
@@ -329,7 +336,7 @@ jobs:
 
 The pool names hold the project number, not its ID. Keep the two [environments](setup.md#2-create-two-environments-per-target) for each target, because Google matches their names.
 
-If your repository allows only selected actions, you may need to allow `google-github-actions/auth`. This is unverified.
+If your repository allows only selected actions, [its Actions settings](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations) must allow these workflows and the actions they use.
 
 ## Check it
 

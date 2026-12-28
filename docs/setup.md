@@ -5,13 +5,14 @@ By the end, commenting `/plan` on a pull request in your repo gets a reply. Read
 You need:
 
 - a repo on a personal account, because the owner check never passes in an organization
+- OpenTofu or Terraform code in it, with a remote state backend if it manages anything real
 - GitHub Pro if the repo is private, for [environment branch limits](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
 
 A **target** is one folder of OpenTofu or Terraform code. You give it a name to use in comments, such as `staging`.
 
 ## 1. Pin your tools
 
-Add OpenTofu to `mise.toml`, in the target's folder or one above it:
+The workflows install your tools with [mise](https://mise.jdx.dev/). Add OpenTofu to `mise.toml`, in the target's folder or one above it:
 
 ```toml
 [tools]
@@ -40,7 +41,7 @@ Name them `<target>-plan` and `<target>`. For each one:
 - requires a pull request with one approval
 - dismisses stale approvals when new commits are pushed
 
-**Let your agents open the pull requests.** GitHub doesn't let you approve your own, so one you open can't merge under this rule.
+**Let your agents open the pull requests.** GitHub doesn't let you approve your own, so one you open can't merge under this rule. If you open the one that adds `iac.yml` yourself, merge it before you turn the rule on.
 
 **Limit each agent's [GitHub App permissions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app):**
 
