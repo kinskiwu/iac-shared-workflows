@@ -1,35 +1,27 @@
 # iac-shared-workflows
 
-**Comment `/plan`, read the reply, comment `/apply`.** Two reusable GitHub Actions workflows run [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) from your pull request, with no server to host.
+Run [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) from pull request comments with two reusable GitHub Actions workflows. There is no server to host.
 
-- **A changed plan stops the apply.** It plans again, and goes ahead only if the changes still match the ones you read.
+**Comment `/plan`, review the reply, then paste its `/apply` line.**
+
+## Under the hood
+
+- **A changed plan stops the apply.** A fresh plan must match the changes you reviewed.
 - **One apply at a time.** Applies to the same folder queue up and take the state lock.
-- **No stored Google Cloud key.** Signing in there is optional, and uses a short-lived token through [a small trust module](modules/gcp-trust).
+- **Optional Google Cloud access.** A short-lived token replaces stored keys through the [trust module](modules/gcp-trust).
 - **Separate identities.** On Google Cloud, a plan can't read the admin key.
 
-**The hard part: a plan runs code nobody has approved yet.** So that code gets its own job, and [its GitHub token can't write](docs/design.md#2-split-each-command-into-three-jobs) to the repo or the pull request. It can still read the state and a read-only key, so **read the diff before you comment `/plan`**.
+**Read the diff before you comment `/plan`.**
 
-It's built for a repo with one owner. Only that person's comments count, so it doesn't suit a team.
+Planning runs pull request code before approval. That code runs in [a separate job without a GitHub write token](docs/design.md#2-split-each-command-into-three-jobs). It can still read the state and the plan credential.
 
 ## What it looks like
 
-This is a real change from my private `iac-infra` repo, which manages my GitHub repos. I commented `/plan github`, where `github` names one folder of code. The reply, shortened:
+My private `iac-infra` repo uses these workflows to manage my GitHub repos. I commented `/plan github`, where `github` names a folder of code. The shortened reply:
 
 ```diff
 Plan: github @ c01d2c9
 12 to add, 11 to change, 1 to destroy.
-
-  # module.repo["agent-safeguards-archive"].github_repository_ruleset.tags[0] will be destroyed
--   resource "github_repository_ruleset" "tags" {
--       enforcement = "active" -> null
--       name        = "protect-version-tags" -> null
-    }
-
-  # module.repo["iac-shared-workflows"].github_repository_ruleset.tags[0] will be created
-+   resource "github_repository_ruleset" "tags" {
-+       enforcement = "active"
-+       name        = "protect-version-tags"
-    }
 
 To apply this exact plan, comment:
 
@@ -58,7 +50,11 @@ The design shows [what each job can touch](docs/design.md#2-split-each-command-i
 
 ## Start here
 
-**Open [Set up a repo](docs/setup.md).** It ends with your first `/plan` reply. You need a repo on a personal account, and GitHub Pro if the repo is private.
+**Follow [Set up a repo](docs/setup.md) to get your first `/plan` reply.**
+
+The current setup accepts commands from the repo owner. For teams, adapt command authorization and review checks to approved users, [GitHub teams](https://docs.github.com/en/organizations/organizing-members-into-teams/about-teams), or other groups.
+
+If you use Google Cloud, adapt its trust rules too. See [authorization decisions](docs/design.md#who-may-apply).
 
 ## Learn more
 
@@ -69,6 +65,6 @@ The design shows [what each job can touch](docs/design.md#2-split-each-command-i
 - [Troubleshooting](docs/troubleshooting.md): what each reply means
 - [Changelog](CHANGELOG.md): what each release changes
 
-To work on this repo, [activate mise](https://mise.jdx.dev/getting-started.html), run `mise install` once, then run `mise run check` before you push.
+To contribute, [activate mise](https://mise.jdx.dev/getting-started.html) and run `mise install` once. Run `mise run check` before pushing.
 
 [MIT](LICENSE)

@@ -2,11 +2,15 @@
 
 ## Summary
 
-**Two reusable GitHub Actions workflows run OpenTofu or Terraform plan and apply from pull request comments, with no server.** They serve a repo with one owner, who reviews every change, including those that bots and coding agents write. The owner reads the plan on the pull request, then comments one line to apply it. No agent's own GitHub App gets a credential.
+Two reusable GitHub Actions workflows run OpenTofu or Terraform from pull request comments. There is no server to host. The current setup uses one owner to review, plan and apply changes, including those written by agents.
 
-**The hard part: a plan runs the pull request's own code before anyone approves it.** OpenTofu loads the branch's providers and [reads its data sources while planning](https://opentofu.org/docs/language/data-sources/). Only the owner's reading of the diff can catch hostile code.
+No agent's own GitHub App gets a credential.
 
-The README shows [the parts](../README.md#architecture) and [one change from comment to merge](../README.md#how-it-works). The [threat model](threat-model.md) covers the threats, accepted risks and known limits. [Verification](verification.md) lists what is proven and what is not.
+**Read the diff before commenting `/plan`.**
+
+Planning runs the pull request's code before approval. OpenTofu loads its providers and [reads its data sources while planning](https://opentofu.org/docs/language/data-sources/).
+
+See the [architecture](../README.md#architecture), [comment flow](../README.md#how-it-works), [threat model](threat-model.md) and [verification evidence](verification.md).
 
 ## Goals and limits of scope
 
@@ -15,15 +19,15 @@ The README shows [the parts](../README.md#architecture) and [one change from com
 - No cloud key is stored in GitHub or in a repo.
 - Nothing costs money beyond GitHub Pro, within [Google Cloud's free tier](google-cloud.md#1-create-the-project). Private repos still draw on [the account's included Actions usage](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
-Out of scope: teams, organizations, a server, a web UI, locks across pull requests, automatic merge, stored plans, and GitHub secrets. The [`agent-safeguards`](https://github.com/kinskiwu/agent-safeguards) kit runs the pull request checks.
+The supplied authorization covers personal repos. Team and organization use requires [adapting the checks](#who-may-apply).
+
+Out of scope: a server, a web UI, locks across pull requests, automatic merge, stored plans and GitHub secrets. The [`agent-safeguards`](https://github.com/kinskiwu/agent-safeguards) kit runs the pull request checks.
 
 A **target** is one root folder and its two GitHub environments, `<target>-plan` and `<target>`. The caller, such as [`iac.yml`](../.github/workflows/iac.yml), runs one matrix job per target.
 
 ## Why not an existing tool
 
-The alternatives are Terraform automation and collaboration software (TACOS), such as Atlantis and OpenTaco, and ready-made actions.
-
-**Chosen: two reusable workflows, built here.** GitHub Actions already has the pull request, a queue and a short-lived identity for each run. There is nothing to host. It has two costs:
+**Chosen: two reusable workflows.** GitHub Actions provides the pull request, queue and short-lived run identity. The costs are:
 
 - **Every bug and security fix is the owner's to make.**
 - **Nothing locks a target between pull requests.** Atlantis [locks a directory from plan until merge](https://www.runatlantis.io/docs/locking.html). Here the owner [finishes one pull request before planning the next](threat-model.md#two-pull-requests-at-once).
@@ -46,7 +50,7 @@ The alternatives are Terraform automation and collaboration software (TACOS), su
 - A saved plan [may hold secrets in cleartext](https://opentofu.org/docs/cli/commands/plan/), so it never leaves the job.
 - Another workflow in the repo could forge a stored record. The owner's comment carries the commit and the fingerprint instead.
 
-The fingerprint catches a live system, a state or an input that changed after the review. It has [known limits](threat-model.md#the-fingerprint) and these costs:
+The fingerprint detects changes within its [coverage limits](threat-model.md#the-fingerprint). It has these costs:
 
 - **It needs a repeatable plan.** A resource that uses `plantimestamp()` gets a new fingerprint on every run, so it can never be applied.
 - **It can refuse some deletes every time.** A deleted object without an `id` is compared by all its settings. One that two sign-ins read differently, such as `etag`, blocks the apply.
@@ -80,9 +84,9 @@ The setup guide lists [the comments](setup.md#comments), and [troubleshooting](t
 
 ### Gate
 
-The gate fails unless the caller's `tool` input is `tofu` or `terraform`. Then it reads the first line of the comment. It ignores an edited or deleted comment, a comment by anyone but the owner, and one for another target. It neither reacts nor replies.
+The gate fails unless `tool` is `tofu` or `terraform`. It reads the comment's first line. Edited or deleted comments, non-owner comments and other targets get no reaction or reply.
 
-A recognised command gets an eyes reaction. If the reaction fails, the command still runs. Then these rules run in order, and the first failure is the reply:
+Recognised commands get an eyes reaction. Reaction failures do not stop the command. The first failed rule becomes the reply:
 
 | Rule | Commands | Check |
 |---|---|---|
@@ -120,7 +124,7 @@ The fingerprint is the first 16 hex characters of a SHA-256. It covers these, in
 - all settings of a plainly deleted or forgotten object without an `id`
 - the Terraform actions
 
-Unchanged settings stay out, because two sign-ins can read one differently, such as a GitHub repository's `etag`. Ignoring named settings instead would tie the filter to one provider.
+Unchanged settings are excluded. Two sign-ins can read them differently, such as a GitHub repository's `etag`. Excluding named settings would tie the filter to one provider.
 
 ```bash
 tofu show -json tfplan |
@@ -150,7 +154,7 @@ tofu show -json tfplan |
 ### Apply
 
 1. Do the same steps as a plan, but take the state lock.
-2. Compare the new fingerprint with the one in the comment. On a mismatch, apply nothing and reply with the new plan.
+2. Compare the fresh plan's fingerprint with the comment's. On a mismatch, apply nothing and reply with the new plan.
 3. Apply that saved plan. The tool refuses it if the state changed since step 1.
 4. Plan again. The job fails unless nothing is left to change.
 
@@ -158,10 +162,10 @@ tofu show -json tfplan |
 
 ### Report
 
-**The report job treats the run job's output as untrusted.** It checks the form of the counts and the fingerprint, and fences the plan text. The commit and the pull request number come from the gate.
+**The report job treats run output as untrusted.** It validates count and fingerprint formats, then fences the plan text. The commit and pull request number come from the gate.
 
 - Plan text over 60,000 bytes is cut at a line end, because a half line could hold part of a masked value.
-- GitHub [drops an output](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idoutputs) that holds one. The reply then says the text was withheld.
+- GitHub [drops an output](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idoutputs) containing a masked value. The reply says the text was withheld.
 
 ### Concurrency and time limits
 
@@ -173,21 +177,23 @@ The groups sit on the run job, so a stranger's comment cannot cancel the owner's
 
 ### Drift
 
-**Drift** is a live change that the code does not have. On a `schedule` event, `plan.yml` fails when the plan has changes. It needs remote state, because local state is lost when a job ends. The [guide](google-cloud.md#the-weekly-check) schedules it weekly.
+**Drift** is a live change absent from the code. On `schedule`, `plan.yml` fails when the plan has changes. It requires remote state; local state disappears when the job ends.
+
+The [guide](google-cloud.md#the-weekly-check) schedules this weekly.
 
 ## Google Cloud access
 
-A run signs in with an OIDC token: a short-lived, signed statement from GitHub about which run is asking. Google checks each sign-in, so a changed or misused workflow elsewhere gets no identity. It cannot see the approval, the commit or the fingerprint. Only the gate checks those.
+A run signs in with GitHub's short-lived OIDC token. Google checks it against the [trust conditions](#trust-conditions). Only the gate checks the approval, commit and fingerprint.
 
 ### Who can reach what
 
 ![Each run job trades a short-lived OIDC token for one service account. The plan pool accepts plan.yml and leads to an account that reads the state and a read-only key. The apply pool accepts apply.yml and leads to an account that writes the state and reads the admin key.](images/cloud-sign-in.svg)
 
-**Code you haven't approved can reach the read-only side only.** It can still read the state and the read-only key, and [send them elsewhere](threat-model.md#pull-request-code). Reading the diff before `/plan` is the guard.
+**Unapproved code gets the plan identity only.** It can read the state and read-only key, and [send them elsewhere](threat-model.md#pull-request-code). Read the diff before `/plan`.
 
 **Keep write-capable credentials out of the state.** A plan can read the state, so one stored there defeats the split.
 
-**No agent's GitHub App gets a credential, and neither does the owner's GitHub login.** The code an agent writes still runs beside both credentials. Each target has two service accounts:
+Neither an agent's GitHub App nor the owner's GitHub login receives a cloud credential. Agent-written code still runs beside credentials. Each target has two service accounts:
 
 | Account | Can | Guarded by |
 |---|---|---|
@@ -240,7 +246,9 @@ The `tool` input picks OpenTofu, the default, or Terraform. The version comes fr
 
 ### Who may apply
 
-**Chosen: only the repo owner.** It works the same on public and private repos, with nothing to run.
+**Current configuration: only the repo owner.** This applies to public and private personal repos.
+
+Team use requires adapting command authorization, review approval and any Google Cloud trust rules. These could authorize individual users, GitHub teams or other groups. The supplied workflows and trust module implement the owner-only choice.
 
 | Not chosen | Reason |
 |---|---|
@@ -268,7 +276,7 @@ The `tool` input picks OpenTofu, the default, or Terraform. The version comes fr
 
 ## Verification
 
-CI proves the fingerprint and the stale-plan refusal with both tools, and the gate rules and the secret handling. Live runs prove the comment flow, the Google Cloud sign-in and applies against a remote state.
+CI covers fingerprints, stale-plan refusal, gate rules and secret handling with both tools. Live runs cover comments, Google Cloud sign-in and remote-state applies.
 
 **Not proven live:** any refusal by the apply pool, Google's refusal of a re-run, and a scheduled sign-in. [Verification](verification.md) gives the evidence for each claim and lists every gap.
 
@@ -283,4 +291,4 @@ CI proves the fingerprint and the stale-plan refusal with both tools, and the ga
 - **Consumers** pin each workflow by full commit SHA. The commit [must be on `main`](setup.md#check-the-pinned-commit). To roll back, they pin the previous one.
 - **Renovate** can bump a SHA pin, [if a version comment follows it](https://docs.renovatebot.com/modules/manager/github-actions/).
 
-**TL;DR:** the owner plans and applies from pull request comments. Reading the diff guards against bad code, and the fingerprint guards against change since the review.
+**TL;DR:** review the diff, plan, review the reply, apply, then merge. Fingerprints check covered changes since review.

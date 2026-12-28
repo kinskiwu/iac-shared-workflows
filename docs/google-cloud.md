@@ -1,8 +1,8 @@
 # Run plan and apply on Google Cloud
 
-By the end, `/plan` signs in to Google Cloud and reads its vendor keys from Secret Manager.
+Configure `/plan` and `/apply` to sign in to Google Cloud and read vendor keys from Secret Manager.
 
-**This setup planned and applied in one real project.** The weekly check has not run on its schedule yet. The [live tests](verification.md#live-tests) show each result.
+[Verification](verification.md) records live results and untested behavior.
 
 ## Before you start
 
@@ -20,7 +20,7 @@ By the end, `/plan` signs in to Google Cloud and reads its vendor keys from Secr
 - A Google Cloud billing account.
 - The commit SHA of the [v0.2.0 tag](setup.md#4-add-the-workflow) or a later one.
 
-The examples use one target, `github`, which manages GitHub settings in the folder `github/`. Its keys come from two GitHub Apps: a read-only one for plan, and another for apply.
+The example manages GitHub settings in `github/`. It uses separate GitHub Apps for plan and apply.
 
 ## 1. Create the project
 
@@ -48,7 +48,7 @@ The [free tier](https://docs.cloud.google.com/free/docs/free-cloud-features) cov
 
 ## 2. Apply the trust root
 
-The trust root is a small folder of code. It decides which runs get your cloud, and creates each target's state bucket and two secrets. [A picture](design.md#who-can-reach-what) shows how the parts connect.
+The trust root controls cloud access and creates each target's state bucket and two secrets. See [access boundaries](design.md#who-can-reach-what).
 
 **Apply this root by hand. Never apply it from these workflows.**
 
@@ -233,8 +233,6 @@ provider "github" {
 }
 ```
 
-Follow these rules for every secret:
-
 - **Keep public names such as `GITHUB_OWNER` out.** Every value is masked, and GitHub withholds a plan text that holds one.
 - **Store a JSON value on one line.** The runner [masks each line](https://github.com/actions/runner/blob/main/src/Runner.Worker/ActionCommandManager.cs), so a line such as `{` withholds every plan text.
 - **Expect some values to show.** A value with a quote or a backslash can slip past the mask. So can one that is split, hashed or re-encoded.
@@ -271,7 +269,7 @@ The sign-in [writes a `gha-creds-*.json` file](https://github.com/google-github-
 
 ## 5. Add the inputs to your caller
 
-Each workflow takes three optional inputs:
+Set the optional Google Cloud inputs on both workflows:
 
 | Input | Value |
 |---|---|
@@ -334,7 +332,7 @@ jobs:
       secret: projects/<project id>/secrets/${{ matrix.target }}-apply/versions/latest
 ```
 
-The pool names hold the project number, not its ID. Keep the two [environments](setup.md#2-create-two-environments-per-target) for each target, because Google matches their names.
+Use the project number in provider names. Keep both [environments](setup.md#2-create-two-environments-per-target) for each target; Google checks their names.
 
 If your repository allows only selected actions, [its Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) must allow these workflows and the actions they use.
 
@@ -371,8 +369,6 @@ The `schedule` in the caller plans each target on `main`. **It fails with `Drift
 
 ## What you learned
 
-- Google decides which workflow, branch, event and person get an account.
-- The plan account reads, and only the apply account writes.
-- The trust root stays in your hands.
+The plan identity reads; the apply identity writes. Your manually applied trust root controls which runs get each identity.
 
 Next: read the [threat model](threat-model.md).

@@ -1,7 +1,5 @@
 # Troubleshooting
 
-Most replies tell you what to do next. These need more.
-
 ## Replies
 
 | You see | Why | What to do |
@@ -12,10 +10,12 @@ Most replies tell you what to do next. These need more.
 | `Apply failed` or `Apply cancelled` | Some changes may be live, unless the reply says the apply never started | Open the run, then comment `/plan` to see what's left |
 | `This is a re-run` | A re-run of a comment command never plans or applies | Comment the command again |
 | `Not mergeable` | The pull request is closed, merged or in conflict, or GitHub was still checking | See [Not mergeable](#not-mergeable) |
-| `Behind the default branch, or wrong base` | The branch is out of date, or targets another branch | Update the branch or change its base. Then plan, approve and apply again, because an update makes a new commit |
+| `Behind the default branch, or wrong base` | The branch is out of date, or targets another branch | Update the branch or change its base. Plan, approve and apply again |
 | `The plan text was withheld` | GitHub found a masked secret in it | Read the plan in the run |
 
-**After a failed apply, don't use Re-run failed jobs.** It never plans or applies again. Re-running only the report job repeats the old reply.
+**After a failed apply, don't use Re-run failed jobs.**
+
+Re-runs do not plan or apply. Re-running the report job repeats its previous reply.
 
 ### Not mergeable
 

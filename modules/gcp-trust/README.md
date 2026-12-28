@@ -1,6 +1,6 @@
 # gcp-trust
 
-This module decides which GitHub runs Google Cloud accepts. [A picture](../../docs/design.md#who-can-reach-what) shows how a run gets in, and the [Google Cloud guide](../../docs/google-cloud.md) shows the whole setup. It creates:
+Control which GitHub runs can access Google Cloud. Follow the [setup guide](../../docs/google-cloud.md) and [access diagram](../../docs/design.md#who-can-reach-what). The module creates:
 
 - Pools `github-plan` and `github-apply`, each with one provider named `github`.
 - Service accounts `<target>-plan` and `<target>-apply` for each target.
@@ -10,7 +10,7 @@ It grants no other role and creates no key. Grant each account its bucket and se
 
 **An apply removes other members that hold that role without an IAM condition.** The module owns the whole role on each account.
 
-[`main.tf`](main.tf) holds the two trust conditions. [Verification](../../docs/verification.md) says how they were tested.
+[`main.tf`](main.tf) holds the trust conditions. [Verification](../../docs/verification.md) records live results and untested behavior.
 
 ## Who applies it
 
@@ -37,7 +37,7 @@ module "gcp_trust" {
 
 A target name is the workflows' `target` input. Its repo needs the GitHub environments `<target>-plan` and `<target>`.
 
-Add a second repo as one more `targets` entry. Call the module once per project, because the pool IDs are fixed.
+Add another repository as a `targets` entry. Call the module once per project; pool IDs are fixed.
 
 Find the two IDs:
 
