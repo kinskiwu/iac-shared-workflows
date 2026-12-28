@@ -2,26 +2,40 @@
 
 Plan and apply [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) from pull request comments, with GitHub Actions and nothing else to run.
 
-Comment `/plan` and one reusable workflow replies with the plan. Comment `/apply` and the other applies it, but only if the changes still match the ones you reviewed. Applies to one target queue up and take the state lock, so two can't run at once.
+Comment `/plan` and one reusable workflow replies with the plan. Comment `/apply` and the other applies it, but only if the changes still match the ones you reviewed. Applies to the same folder queue up and take the state lock, so two can't run at once.
 
 They're built for a repo with one owner. Only that person's comments count, so they don't suit a team.
 
 ## What it looks like
 
-Comment `/plan alpha`, where `alpha` is the name you give one folder of code. You get a reply like this:
+This is a real change from my private `iac-infra` repo, which manages my GitHub repos. It makes a pull request there need an approval. I commented `/plan github`, where `github` is a target: the name you give one folder of code. The reply, with the plan text trimmed:
 
 ```text
-Plan: alpha @ 3f2a1c9
-3 to add, 0 to change, 0 to destroy.
+Plan: github @ ccc6c81
+0 to add, 1 to change, 0 to destroy.
 
-<plan text, collapsed>
+  # module.repo["iac-infra"].github_repository_ruleset.main[0] will be updated in-place
+~   resource "github_repository_ruleset" "main" {
+~       rules {
+~           pull_request {
+~               dismiss_stale_reviews_on_push     = false -> true
+~               required_approving_review_count   = 0 -> 1
+            }
+        }
+    }
 
 To apply this exact plan, comment:
 
-/apply alpha 3f2a1c9d0b6e4a8f7c215d9e3b0a6f4c8d2e1b7a 4d370c49b4b7ff0c
+/apply github ccc6c811782c0480333c5cf746ac8c774aeafe91 a12adfb8e256e9f6
 ```
 
-Paste the last line back as a new comment to apply it. The two codes are the commit and [the fingerprint](docs/design.md#fingerprint), a hash of the changes.
+The two codes are the commit and [the fingerprint](docs/design.md#fingerprint), a hash of the changes. I pasted that last line back as a comment and got this:
+
+```text
+🟢 Applied: github @ ccc6c81
+0 added, 1 changed, 0 destroyed. A fresh plan shows no changes.
+Merge this pull request now.
+```
 
 ## How it's built
 
@@ -33,13 +47,7 @@ Paste the last line back as a new comment to apply it. The two codes are the com
 
 ![You comment /plan, read the reply, approve and comment the /apply line. The apply workflow checks the pull request, plans again and compares fingerprints before it applies. Then it plans a third time, and you merge.](docs/images/plan-to-apply.svg)
 
-The yellow boxes are you. If you opened the pull request, your `/apply` comment counts as the approval.
-
-## Why not Atlantis or OpenTaco
-
-[Atlantis](https://www.runatlantis.io/) is a server to run and patch, and it usually holds credentials to your infrastructure. [OpenTaco](https://docs.opentaco.dev/self-hosting/docker-compose.md) needs several services and databases. In its mode without them, a clashing apply fails instead of waiting its turn.
-
-GitHub Actions already has the parts I needed: the pull request, a queue and a short-lived identity for each run. The choice has two costs. Atlantis and OpenTaco lock a target for one pull request, and mine doesn't. Every bug and security fix is also mine to make. [The full comparison](docs/design.md#why-not-an-existing-tool) covers more options.
+The yellow boxes are you. If you opened the pull request, your `/apply` comment counts as the approval, but [the setup ruleset blocks the merge](docs/setup.md#3-protect-your-default-branch). Let a bot or an agent open it.
 
 ## Under the hood
 
