@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 592" width="880" height="592" role="img" aria-labelledby="title desc">
+  <title id="title">What each job can touch</title>
+  <desc id="desc">The gate job reads the pull request and reacts to the comment. Its GitHub token has contents: read and pull-requests: write. It passes the commit to the run job, with the reviewed fingerprint on an apply. It passes the commit, the pull request number and any refusal to the report job. The run job is the only one that checks out and runs pull request code. Its token has contents: read and id-token: write, so it can sign in to Google Cloud. The report job posts the reply. Its token has pull-requests: write only, and it treats everything from the run job as untrusted.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; text-anchor: middle }
+    .title { font-size: 16px; font-weight: 600 }
+    .line { font-size: 14px; fill: #424a53 }
+    .label { font-size: 13.5px; fill: #424a53 }
+    .group { font-size: 15px; font-weight: 600; text-anchor: start }
+    .note { font-size: 14px; fill: #424a53; text-anchor: start }
+    .start { text-anchor: start }
+    .end { text-anchor: end }
+    .card { fill: #ffffff; stroke: #d0d7de }
+    .area { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.5 }
+    .inner { fill: #ffffff; stroke: #afb8c1; stroke-width: 1.5 }
+    .box { fill: #ffffff; stroke: #57606a; stroke-width: 1.5 }
+    .person { fill: #fff8c5; stroke: #9a6700; stroke-width: 2 }
+    .check { fill: #ddf4ff; stroke: #0969da; stroke-width: 2 }
+    .code { fill: #fbefff; stroke: #8250df; stroke-width: 2 }
+    .stop { fill: #ffebe9; stroke: #cf222e; stroke-width: 1.5; stroke-dasharray: 6 4 }
+    .fold { fill: #eaeef2; stroke: #57606a; stroke-width: 1.5 }
+    .arrow { stroke: #57606a; stroke-width: 1.75; fill: none; marker-end: url(#head) }
+    .head { fill: #57606a }
+    .face { fill: #9a6700 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3 }
+      .line, .label, .note { fill: #b7bfc8 }
+      .card { fill: #0d1117; stroke: #30363d }
+      .area { fill: #151b23; stroke: #484f58 }
+      .inner { fill: #0d1117; stroke: #484f58 }
+      .box { fill: #21262d; stroke: #8b949e }
+      .person { fill: #3b2e08; stroke: #d29922 }
+      .check { fill: #0c2d4a; stroke: #58a6ff }
+      .code { fill: #2d1f47; stroke: #a371f7 }
+      .stop { fill: #3c1618; stroke: #f85149 }
+      .fold { fill: #30363d; stroke: #8b949e }
+      .arrow { stroke: #9da7b1 }
+      .head { fill: #9da7b1 }
+      .face { fill: #d29922 }
+    }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10Z"/></marker>
+  </defs>
+  <rect class="card" x="0.5" y="0.5" width="879" height="591" rx="10"/>
+  <text class="group" x="24" y="38">Each job and its GitHub token</text>
+  <text class="group" x="676" y="38">What it reaches</text>
+  <rect class="check" x="24" y="56" width="540" height="88" rx="4"/>
+  <text class="title" x="294" y="86">Gate job</text>
+  <text class="line" x="294" y="106">decides if the command may run, checks out no code</text>
+  <text class="line" x="294" y="125">contents: read, pull-requests: write</text>
+  <path class="arrow" d="M564 100L676 100"/>
+  <text class="label" x="620" y="91">reads, reacts</text>
+  <rect class="box" x="676" y="65" width="180" height="70" rx="4"/>
+  <text class="title" x="766" y="95.5">Pull request</text>
+  <text class="line" x="766" y="115.5">comment and reviews</text>
+  <path class="arrow" d="M389 144L389 222"/>
+  <text class="label start" x="399" y="179">commit, and on apply</text>
+  <text class="label start" x="399" y="198">the reviewed fingerprint</text>
+  <rect class="code" x="214" y="222" width="350" height="124" rx="4"/>
+  <text class="title" x="389" y="260.5">Run job</text>
+  <text class="line" x="389" y="280.5">plans or applies the pull request's code</text>
+  <text class="line" x="389" y="299.5">beside any cloud credential and vendor keys</text>
+  <text class="line" x="389" y="318.5">contents: read, id-token: write</text>
+  <path class="arrow" d="M564 284L676 284"/>
+  <text class="label" x="620" y="275">OIDC token</text>
+  <rect class="box" x="676" y="249" width="180" height="70" rx="4"/>
+  <text class="title" x="766" y="279.5">Google Cloud</text>
+  <text class="line" x="766" y="299.5">checks the token</text>
+  <path class="arrow" d="M100 144L100 442"/>
+  <text class="note" x="112" y="268">commit,</text>
+  <text class="note" x="112" y="287">PR number,</text>
+  <text class="note" x="112" y="306">any refusal</text>
+  <path class="arrow" d="M389 346L389 442"/>
+  <text class="label start" x="399" y="389">outcome, plan text, counts,</text>
+  <text class="label start" x="399" y="408">fingerprint: all untrusted</text>
+  <rect class="box" x="24" y="442" width="540" height="88" rx="4"/>
+  <text class="title" x="294" y="472">Report job</text>
+  <text class="line" x="294" y="492">checks the values, fences the text, checks out no code</text>
+  <text class="line" x="294" y="511">pull-requests: write</text>
+  <path class="arrow" d="M564 486L676 486"/>
+  <text class="label" x="620" y="477">writes</text>
+  <rect class="box" x="676" y="451" width="180" height="70" rx="4"/>
+  <text class="title" x="766" y="481.5">Pull request</text>
+  <text class="line" x="766" y="501.5">one new reply</text>
+  <rect class="code" x="24" y="556" width="22" height="16" rx="3"/>
+  <text class="note" x="56" y="569">Runs the pull request's code</text>
+</svg>

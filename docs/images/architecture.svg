@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1034" width="880" height="1034" role="img" aria-labelledby="title desc">
+  <title id="title">The parts and how they connect</title>
+  <desc id="desc">You comment on a pull request, which starts iac.yml in your repo. It calls plan.yml or apply.yml in iac-shared-workflows. Each has three jobs: a gate that checks the comment, a run job that runs the pull request&#x27;s code, and a report job that replies on the pull request, also when the gate refuses. The run job can sign in to Google Cloud. There, modules/gcp-trust creates a plan identity and an apply identity. The first reads the state and vendor keys, and the second also writes the state. A plan reads what you manage, and an apply changes it.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; text-anchor: middle }
+    .title { font-size: 16px; font-weight: 600 }
+    .line { font-size: 14px; fill: #424a53 }
+    .label { font-size: 13.5px; fill: #424a53 }
+    .group { font-size: 15px; font-weight: 600; text-anchor: start }
+    .note { font-size: 14px; fill: #424a53; text-anchor: start }
+    .start { text-anchor: start }
+    .end { text-anchor: end }
+    .card { fill: #ffffff; stroke: #d0d7de }
+    .area { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.5 }
+    .inner { fill: #ffffff; stroke: #afb8c1; stroke-width: 1.5 }
+    .box { fill: #ffffff; stroke: #57606a; stroke-width: 1.5 }
+    .person { fill: #fff8c5; stroke: #9a6700; stroke-width: 2 }
+    .check { fill: #ddf4ff; stroke: #0969da; stroke-width: 2 }
+    .code { fill: #fbefff; stroke: #8250df; stroke-width: 2 }
+    .stop { fill: #ffebe9; stroke: #cf222e; stroke-width: 1.5; stroke-dasharray: 6 4 }
+    .fold { fill: #eaeef2; stroke: #57606a; stroke-width: 1.5 }
+    .arrow { stroke: #57606a; stroke-width: 1.75; fill: none; marker-end: url(#head) }
+    .head { fill: #57606a }
+    .face { fill: #9a6700 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3 }
+      .line, .label, .note { fill: #b7bfc8 }
+      .card { fill: #0d1117; stroke: #30363d }
+      .area { fill: #151b23; stroke: #484f58 }
+      .inner { fill: #0d1117; stroke: #484f58 }
+      .box { fill: #21262d; stroke: #8b949e }
+      .person { fill: #3b2e08; stroke: #d29922 }
+      .check { fill: #0c2d4a; stroke: #58a6ff }
+      .code { fill: #2d1f47; stroke: #a371f7 }
+      .stop { fill: #3c1618; stroke: #f85149 }
+      .fold { fill: #30363d; stroke: #8b949e }
+      .arrow { stroke: #9da7b1 }
+      .head { fill: #9da7b1 }
+      .face { fill: #d29922 }
+    }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10Z"/></marker>
+  </defs>
+  <rect class="card" x="0.5" y="0.5" width="879" height="1033" rx="10"/>
+  <rect class="person" x="270" y="24" width="340" height="62" rx="14"/>
+  <circle class="face" cx="297" cy="47" r="6"/>
+  <path class="face" d="M286 66a11 10 0 0 1 22 0Z"/>
+  <text class="title" x="454" y="50.5">You</text>
+  <text class="line" x="454" y="70.5">comment /plan or /apply</text>
+  <path class="arrow" d="M440 86L440 122"/>
+  <rect class="box" x="48" y="122" width="784" height="50" rx="4"/>
+  <text class="title" x="440" y="152">Pull request in your repo</text>
+  <path class="arrow" d="M440 172L440 208"/>
+  <path class="box" d="M204 208H660L676 224V270H204Z"/>
+  <path class="fold" d="M660 208V224H676Z"/>
+  <text class="title" x="440" y="234.5">iac.yml on your default branch</text>
+  <text class="line" x="440" y="254.5">calls the workflows, pinned to one commit</text>
+  <rect class="area" x="16" y="316" width="848" height="330" rx="8"/>
+  <text class="group" x="32" y="341"></text>
+  <text class="title" x="440" y="341">iac-shared-workflows</text>
+  <rect class="inner" x="32" y="356" width="400" height="274" rx="8"/>
+  <text class="group" x="48" y="381"></text>
+  <rect class="inner" x="448" y="356" width="400" height="274" rx="8"/>
+  <text class="group" x="464" y="381"></text>
+  <text class="title" x="200" y="379">plan.yml</text>
+  <text class="title" x="680" y="379">apply.yml</text>
+  <path class="arrow" d="M310 270L310 392"/>
+  <text class="label end" x="300" y="300">/plan</text>
+  <path class="arrow" d="M570 270L570 392"/>
+  <text class="label start" x="580" y="300">/apply</text>
+  <rect class="check" x="116" y="392" width="300" height="64" rx="4"/>
+  <text class="title" x="266" y="419.5">Gate job</text>
+  <text class="line" x="266" y="439.5">your comment, not a fork</text>
+  <rect class="check" x="464" y="392" width="300" height="64" rx="4"/>
+  <text class="title" x="614" y="419.5">Gate job</text>
+  <text class="line" x="614" y="439.5">also approved and current</text>
+  <path class="arrow" d="M310 456L310 500"/>
+  <path class="arrow" d="M570 456L570 500"/>
+  <path class="arrow" d="M146 456L146 500"/>
+  <text class="label start" x="156" y="482">refusal</text>
+  <path class="arrow" d="M734 456L734 500"/>
+  <text class="label end" x="724" y="482">refusal</text>
+  <rect class="code" x="204" y="500" width="212" height="108" rx="4"/>
+  <text class="title" x="310" y="540">Run job</text>
+  <text class="line" x="310" y="560">plans the commit and</text>
+  <text class="line" x="310" y="579">fingerprints the changes</text>
+  <rect class="code" x="464" y="500" width="212" height="108" rx="4"/>
+  <text class="title" x="570" y="540">Run job</text>
+  <text class="line" x="570" y="560">plans again, and applies</text>
+  <text class="line" x="570" y="579">if the fingerprint matches</text>
+  <rect class="box" x="48" y="500" width="124" height="108" rx="4"/>
+  <text class="title" x="110" y="540">Report job</text>
+  <text class="line" x="110" y="560">replies with</text>
+  <text class="line" x="110" y="579">the plan</text>
+  <rect class="box" x="708" y="500" width="124" height="108" rx="4"/>
+  <text class="title" x="770" y="540">Report job</text>
+  <text class="line" x="770" y="560">replies with</text>
+  <text class="line" x="770" y="579">the result</text>
+  <path class="arrow" d="M204 554L172 554"/>
+  <path class="arrow" d="M676 554L708 554"/>
+  <path class="arrow" d="M90 500L90 172"/>
+  <text class="label start" x="100" y="300">reply</text>
+  <path class="arrow" d="M790 500L790 172"/>
+  <text class="label end" x="780" y="300">reply</text>
+  <rect class="area" x="16" y="700" width="848" height="196" rx="8"/>
+  <text class="group" x="32" y="725">Google Cloud</text>
+  <text class="note" x="32" y="745">optional</text>
+  <path class="arrow" d="M310 608L310 726"/>
+  <text class="label end" x="300" y="678">short-lived token</text>
+  <path class="arrow" d="M570 608L570 726"/>
+  <text class="label start" x="580" y="678">short-lived token</text>
+  <rect class="box" x="190" y="726" width="240" height="62" rx="4"/>
+  <text class="title" x="310" y="752.5">Plan identity</text>
+  <text class="line" x="310" y="772.5">from modules/gcp-trust</text>
+  <rect class="box" x="450" y="726" width="240" height="62" rx="4"/>
+  <text class="title" x="570" y="752.5">Apply identity</text>
+  <text class="line" x="570" y="772.5">from modules/gcp-trust</text>
+  <path class="arrow" d="M310 788L310 832"/>
+  <text class="label end" x="300" y="814">reads</text>
+  <path class="arrow" d="M570 788L570 832"/>
+  <text class="label start" x="580" y="814">reads, and writes the state</text>
+  <rect class="box" x="190" y="832" width="500" height="48" rx="4"/>
+  <text class="title" x="440" y="861">State and vendor keys</text>
+  <path class="arrow" d="M310 880L310 942"/>
+  <text class="label end" x="300" y="923">reads</text>
+  <path class="arrow" d="M570 880L570 942"/>
+  <text class="label start" x="580" y="923">changes</text>
+  <rect class="box" x="190" y="942" width="500" height="44" rx="4"/>
+  <text class="title" x="440" y="969">What you manage</text>
+  <rect class="code" x="24" y="1002" width="22" height="16" rx="3"/>
+  <text class="note" x="56" y="1015">Runs the pull request's code</text>
+</svg>
