@@ -57,12 +57,9 @@
   <text class="title" x="440" y="234.5">iac.yml on your default branch</text>
   <text class="line" x="440" y="254.5">calls the workflows, pinned to one commit</text>
   <rect class="area" x="16" y="316" width="848" height="330" rx="8"/>
-  <text class="group" x="32" y="341"></text>
   <text class="title" x="440" y="341">iac-shared-workflows</text>
   <rect class="inner" x="32" y="356" width="400" height="274" rx="8"/>
-  <text class="group" x="48" y="381"></text>
   <rect class="inner" x="448" y="356" width="400" height="274" rx="8"/>
-  <text class="group" x="464" y="381"></text>
   <text class="title" x="200" y="379">plan.yml</text>
   <text class="title" x="680" y="379">apply.yml</text>
   <path class="arrow" d="M310 270L310 392"/>

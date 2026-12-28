@@ -5,7 +5,9 @@ What is proven about these workflows, how, and what is not.
 ## Not proven
 
 - Google's refusal of a re-run, and a scheduled sign-in. Live tests 3 and 6 would cover them.
-- A drift check that finds changes, the fork refusal and a stranger's comment, in a live run.
+- A drift check that finds changes, in a live run.
+- The fork refusal, in a live run.
+- A stranger's comment, in a live run. The repo must be public first.
 - A real apply of a Terraform action.
 - Google's owner check on its own. The gate already stops a stranger's comment, so no such token reaches Google.
 - A plan token at the apply pool, and the reverse. The tests check the binding text only.
@@ -35,7 +37,7 @@ The self-test runs on three of the [test fixtures](../tests/fixture). They hold 
 
 ## Live tests
 
-These run in `iac-infra`, a private repo that manages GitHub settings with these workflows.
+These run in a private repo that manages GitHub settings with these workflows.
 
 | # | Test | Proves | Result |
 |---|---|---|---|

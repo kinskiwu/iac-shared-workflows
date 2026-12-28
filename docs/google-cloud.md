@@ -336,7 +336,7 @@ jobs:
 
 The pool names hold the project number, not its ID. Keep the two [environments](setup.md#2-create-two-environments-per-target) for each target, because Google matches their names.
 
-If your repository allows only selected actions, [its Actions settings](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations) must allow these workflows and the actions they use.
+If your repository allows only selected actions, [its Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) must allow these workflows and the actions they use.
 
 ## Check it
 
@@ -360,7 +360,7 @@ The `schedule` in the caller plans each target on `main`. **It fails with `Drift
 
 - **It runs whatever is on `main`, with the plan identity and no comment.** Read [the gap this leaves](threat-model.md#who-can-run-the-workflows) if `main` needs no approval.
 - GitHub [notifies whoever last changed the `cron` line](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
-- Do not re-run a failed check. The trust conditions refuse a re-run, though [that test is open](design.md#live-tests). Comment `/plan` on a pull request, or wait a week.
+- Do not re-run a failed check. The trust conditions refuse a re-run, though [that test is open](verification.md#not-proven). Comment `/plan` on a pull request, or wait a week.
 - In a public repo, GitHub [disables a schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) after 60 days without activity.
 
 ## Add a target
