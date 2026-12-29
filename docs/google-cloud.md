@@ -303,7 +303,7 @@ jobs:
       contents: read # check out the planned commit
       id-token: write # token for the plan identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.2.1
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.3.0
     with:
       target: ${{ matrix.target }}
       root: ${{ matrix.target }}
@@ -323,7 +323,7 @@ jobs:
       contents: read # check out the reviewed commit
       id-token: write # token for the apply identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.2.1
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.3.0
     with:
       target: ${{ matrix.target }}
       root: ${{ matrix.target }}

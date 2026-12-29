@@ -6,6 +6,7 @@
 - The fork refusal, in a live run.
 - A stranger's comment, in a live run.
 - A real apply of a Terraform action.
+- The `command_name` input, in a live comment run. It has offline tests only.
 - Google's owner check on its own. The gate already stops a stranger's comment, so no such token reaches Google.
 - A plan token at the apply pool, and the reverse. The tests check the binding text only.
 - Google's refusal of a comment run's re-run. The run job's first step stops it before Google sees it.
