@@ -22,7 +22,7 @@ jobs:
           version: 2026.12.8
           install: false
           cache: false
-      - uses: kinskiwu/agent-safeguards@331565bba1274841ea93d60665f2db9b8cdc47ed # main
+      - uses: kinskiwu/agent-safeguards@257e642d5e454c6ab2b59415e321096619ca4d64 # v0.18.0
         with:
           # The kit action checks the pull request out into head/ and runs this there.
           setup: |
