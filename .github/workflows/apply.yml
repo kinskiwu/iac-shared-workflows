@@ -4,9 +4,13 @@ on:
   workflow_call:
     inputs:
       target:
-        description: The name used in comments and environments
+        description: The name used in environments, and in comments unless command_name is set
         type: string
         required: true
+      command_name:
+        description: The word that names the target in comments; empty means the target
+        type: string
+        default: ""
       root:
         description: The directory to run in
         type: string
@@ -61,6 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
+          COMMAND_NAME: ${{ inputs.command_name }}
           TOOL: ${{ inputs.tool }}
           ACTION: ${{ github.event.action }}
           COMMENT: ${{ github.event.comment.body }}
@@ -76,6 +81,11 @@ jobs:
 
           [[ $TOOL == tofu || $TOOL == terraform ]] || {
             echo "::error::The tool input must be tofu or terraform"
+            exit 1
+          }
+          # The replies write this word into Markdown and into a line to paste.
+          [[ ${COMMAND_NAME-} =~ ^[A-Za-z0-9._-]*$ ]] || {
+            echo "::error::The command_name input must hold only letters, digits, dots, hyphens and underscores"
             exit 1
           }
 
@@ -115,7 +125,7 @@ jobs:
 
           # read takes the first line only; IFS drops a Windows line ending.
           IFS=$' \t\r' read -ra words <<<"$COMMENT"
-          [[ ${words[0]-} == /apply && ${words[1]-} == "$TARGET" ]] || ignore
+          [[ ${words[0]-} == /apply && ${words[1]-} == "${COMMAND_NAME:-$TARGET}" ]] || ignore
           gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=eyes >/dev/null ||
             echo "::warning::Could not react to the comment"
 
@@ -352,6 +362,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
+          COMMAND_NAME: ${{ inputs.command_name }}
           COMMIT: ${{ needs.gate.outputs.commit }}
           PULL: ${{ needs.gate.outputs.pull }}
           REFUSAL: ${{ needs.gate.outputs.refusal }}
@@ -368,6 +379,7 @@ jobs:
         run: |
           set -euo pipefail
 
+          name=${COMMAND_NAME:-$TARGET}
           title="$TARGET @ ${COMMIT:0:7}"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           unfinished="Changes may be partly applied. Check [the run]($run_url), then \`/plan\`."
@@ -415,7 +427,7 @@ jobs:
 
             if [[ $FINGERPRINT =~ ^[0-9a-f]{16}$ ]]; then
               body+=$'\n\nTo apply the new plan, comment:\n\n```\n'
-              body+="/apply $TARGET $COMMIT $FINGERPRINT"$'\n```'
+              body+="/apply $name $COMMIT $FINGERPRINT"$'\n```'
             fi
           fi
 

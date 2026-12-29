@@ -155,6 +155,32 @@ Put the command first, in lowercase, in a new comment. Edited comments don't cou
 - **Merge as soon as you see `Applied`.** Until then, your default branch doesn't match what's live.
 - **Finish one pull request before you plan the next.** Nothing locks a target between them.
 
+### Shorten a target's word
+
+**Set `command_name` to type a shorter word than the target name.** It needs a version newer than v0.2.1. Add it to both the `plan` and the `apply` job:
+
+```yaml
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: staging, command_name: stg }
+          - { target: production, command_name: prod }
+    # permissions and uses stay as above
+    with:
+      target: ${{ matrix.target }}
+      command_name: ${{ matrix.command_name }}
+      root: infra/${{ matrix.target }}
+```
+
+**Expected result:** `/plan stg` plans `staging`.
+
+- The word replaces the target name in comments, so `/plan staging` then does nothing.
+- **Give each target a different word.** Nothing checks this, and two targets with one word both run.
+- Use only letters, digits, dots, hyphens and underscores.
+- Environments, reply titles and Google Cloud sign-in keep the target name.
+- After you add it, comment `/plan` again. An older apply line names the target, so the gate ignores it.
+
 ## Use Terraform
 
 OpenTofu is the default. To use Terraform for a target:

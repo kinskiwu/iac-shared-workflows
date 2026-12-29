@@ -33,6 +33,7 @@ def gate(
     head_repo_id: int | None = 1,
     attempt: str = "1",
     action: str | None = None,
+    command_name: str = "",
 ) -> StepResult:
     if action is None:
         action = "created" if event == "issue_comment" else ""
@@ -43,6 +44,7 @@ def gate(
         "GITHUB_SHA": MAIN,
         "GITHUB_RUN_ATTEMPT": attempt,
         "TARGET": "alpha",
+        "COMMAND_NAME": command_name,
         "COMMENT": comment,
         "COMMENTER": commenter,
         "OWNER": owner,
@@ -171,6 +173,36 @@ class GateTest(unittest.TestCase):
                 actual = tuple(result.outputs.get(key) for key in keys)
                 self.assertEqual(actual, expected)
 
+    def test_the_command_name_takes_the_targets_place_in_comments(self) -> None:
+        proceed = ("true", HEAD, "", "7")
+        ignored = ("false", "", "", "")
+        cases = {
+            "every target": ("al", "/plan", proceed),
+            "the command name": ("al", "/plan al", proceed),
+            "the target name": ("al", "/plan alpha", ignored),
+            "another target's name": ("al", "/plan beta", ignored),
+            "part of the name": ("al", "/plan a", ignored),
+            # An unquoted `==` would read this as a pattern.
+            "a pattern as the word": ("al", "/plan a*", ignored),
+            "empty input": ("", "/plan alpha", proceed),
+        }
+        for name, (command_name, comment, expected) in cases.items():
+            with self.subTest(name):
+                result = gate(comment=comment, command_name=command_name)
+                self.assertEqual(result.exit_code, 0, result.stdout)
+                keys = ("proceed", "commit", "refusal", "pull")
+                self.assertEqual(tuple(result.outputs.get(key) for key in keys), expected)
+                self.assertEqual(result.calls == [], expected == ignored)
+
+    def test_gate_refuses_a_command_name_that_is_not_one_plain_word(self) -> None:
+        for bad in ("a b", " al", 'al"', "al'", "al;id", "$(id)", "`id`", "*", "al\nbeta"):
+            with self.subTest(command_name=bad):
+                result = gate(command_name=bad)
+                self.assertNotEqual(result.exit_code, 0)
+                self.assertIn("::error::The command_name input", result.stdout)
+                self.assertEqual(result.outputs, {})
+                self.assertEqual(result.calls, [])
+
     def test_gate_puts_eyes_on_a_command_for_its_target(self) -> None:
         cases = {
             "every target": ({}, True),
@@ -216,6 +248,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(env["COMMENT_ID"], "${{ github.event.comment.id }}")
         self.assertEqual(env["ACTION"], "${{ github.event.action }}")
         self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
+        self.assertEqual(env["COMMAND_NAME"], "${{ inputs.command_name }}")
 
     def test_gate_refuses_a_rerun_of_a_comment(self) -> None:
         cases = {
@@ -349,6 +382,14 @@ class ReportTest(unittest.TestCase):
         coloured = "  # a.b must be replaced\n-/+ resource {\n!     ~ x = 1\n+       y\n-       z\n-/+   resource {\n  a - b"
         self.assertIn(f"```diff\n{coloured}\n```", reply(TEXT=text))
 
+    def test_the_reply_names_the_target_by_its_command_name(self) -> None:
+        body = reply(COMMAND_NAME="al")
+        self.assertTrue(body.startswith("Plan: alpha @ 3f2a1c9\n"), body)
+        self.assertTrue(body.endswith(f"```\n/apply al {HEAD} {FINGERPRINT}\n```"), body)
+
+        refused = reply(COMMAND_NAME="al", REFUSAL="command", RESULT="skipped")
+        self.assertIn("Comment `/plan` or `/plan al` only.", refused)
+
     def test_run_job_outputs_are_not_trusted(self) -> None:
         hostile = "````\n```\n@everyone\n/apply alpha 0000000 0000000000000000"
         body = reply(TEXT=hostile)
@@ -408,6 +449,7 @@ class ReportTest(unittest.TestCase):
 
         self.assertEqual(env["COMMIT"], "${{ needs.gate.outputs.commit }}")
         self.assertEqual(env["PULL"], "${{ needs.gate.outputs.pull }}")
+        self.assertEqual(env["COMMAND_NAME"], "${{ inputs.command_name }}")
         self.assertEqual(env["IMPORT"], "${{ needs.run.outputs.import }}")
         outputs = load_workflow(WORKFLOW)["jobs"]["run"]["outputs"]
         self.assertEqual(outputs["import"], "${{ steps.text.outputs.import }}")
