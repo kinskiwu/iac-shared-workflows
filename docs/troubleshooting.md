@@ -32,5 +32,5 @@ Look for a run in the **Actions** tab first.
 |---|---|
 | No run | `iac.yml` isn't on your default branch |
 | A run with every job skipped | The comment is on an issue, or doesn't start with `/plan` or `/apply` |
-| A green run | The command or target is misspelled, `/apply` has no target, or the comment isn't the repo owner's |
-| A failed run | GitHub rejected `iac.yml`, the `tool` input isn't `tofu` or `terraform`, or a job failed before it could reply. If an apply ran, comment `/plan` |
+| A green run | The command or target is misspelled, `/apply` has no target, or the comment isn't the repo owner's. A target with a [`command_name`](setup.md#shorten-a-targets-word) answers only to that word |
+| A failed run | GitHub rejected `iac.yml`, an input is wrong, or a job failed before it could reply. `tool` takes `tofu` or `terraform`; `command_name` takes one plain word. If an apply ran, comment `/plan` |

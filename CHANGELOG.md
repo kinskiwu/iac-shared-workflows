@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Type a shorter word than the target name in comments: set the new `command_name` input. The word replaces the target name in comments and apply lines.
+
 ## v0.2.1 (2026-12-28)
 
 - When an apply fails or is cancelled before its apply step, the reply says it never started. A re-run, or a run that never got a runner, keeps the old warning.

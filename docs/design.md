@@ -28,6 +28,7 @@ Two terms appear throughout:
 A repo calls both workflows from one file. [Set up a repo](setup.md#4-add-the-workflow) has the file to copy, and this repo's own [`iac.yml`](../.github/workflows/iac.yml) is a working example.
 
 - **Every caller** sets `target` and `root`. It can set `tool` to `terraform`; the default is `tofu`.
+- **A caller can set `command_name`,** a [shorter word for the target](setup.md#shorten-a-targets-word) in comments.
 - **A caller that signs in to Google Cloud** adds [three more inputs](google-cloud.md#5-add-the-inputs-to-your-caller).
 
 ## Goals and limits of scope
@@ -127,6 +128,8 @@ The setup guide lists [the comments](setup.md#comments), and [troubleshooting](t
 ### Gate
 
 The gate reads the comment's first line. It ignores edited or deleted comments, anyone but the owner, and other targets, with no reaction or reply. An unknown `tool` value fails the job.
+
+A comment names a target by one word: `command_name`, or `target` when that is empty. The word replaces the name, so no target answers to two words. A `command_name` with other than letters, digits, `.`, `_` or `-` fails the job.
 
 A recognised command gets an eyes reaction. If the reaction fails, the command still runs. The gate then checks these rules in order, and the first failure becomes the reply:
 

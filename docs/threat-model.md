@@ -52,6 +52,7 @@ Four gaps remain:
 | Someone forges a stored plan | None is stored. The owner's comment carries the commit and the fingerprint | `apply.yml` reads both from the comment | ASI02 |
 | A plan file leaks secrets | It never leaves the job | No step in either workflow uploads it | ASI03 |
 | The comment text reaches a shell | It is passed through `env` only | No `${{ }}` appears inside `run:`. `mise run lint` runs zizmor | ASI05 |
+| A comment word starts the wrong target | Each target answers to one word, compared literally. `command_name` takes plain characters only. The owner gives each target its own word: a call sees only its own inputs | `test_the_command_name_takes_the_targets_place_in_comments`. Read the caller's matrix | ASI02 |
 | An applied pull request is never merged | The `Applied` reply says to merge now. A caller with a [weekly check](google-cloud.md#the-weekly-check) then fails on `main` | `test_an_apply_gives_its_counts_and_asks_for_the_merge`, `test_drift_fails_a_scheduled_run_with_changes` | ASI08 |
 
 ## Accepted by the owner
