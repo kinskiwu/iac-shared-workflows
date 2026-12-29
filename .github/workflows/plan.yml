@@ -362,7 +362,7 @@ jobs:
             fi
 
             if [[ $OUTCOME == changes && $FINGERPRINT =~ ^[0-9a-f]{16}$ ]]; then
-              body+=$'\n\nTo apply this exact plan, comment:\n\n```\n'
+              body+=$'\n\nTo apply these changes, comment:\n\n```\n'
               body+="/apply $TARGET $COMMIT $FINGERPRINT"$'\n```'
             fi
           fi

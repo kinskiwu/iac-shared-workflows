@@ -7,6 +7,9 @@
 - Only comment and scheduled runs create a GitHub deployment record. On `push` or `pull_request`, a job fails if its environment has a custom deployment protection rule.
 - The gate and report jobs run on `ubuntu-slim`, which costs a third as much per minute in a private repo.
 - Replies colour the lines a plan changes, not only those it adds or destroys. Each such line starts with `!` before its `~`.
+- The plan reply now says "To apply these changes", because another plan with the same changes also applies.
+- Every script step has a name in the run log.
+- The workflows install mise 2026.12.8, up from 2026.12.6.
 
 ## v0.2.0 (2026-12-28)
 
