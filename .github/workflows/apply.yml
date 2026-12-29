@@ -408,7 +408,7 @@ jobs:
               while [[ $TEXT == *"$fence"* ]]; do fence+='`'; done
               body+=$'\n\n<details><summary>Plan text</summary>\n\n'
               # GitHub colours a diff line only when its marker comes first, and marks a change with ! instead of ~.
-              # shortcut: a value line that starts with "- " is coloured too; the run log has the plan as written.
+              # shortcut: a value line that starts with "- " or "~ " is coloured too; the run log has the plan as written.
               coloured=$(sed -E -e 's#^ ( *~ )#!\1#' -e 's#^( +)(-/\+|[-+]) #\2\1 #' <<<"$TEXT")
               body+="${fence}diff"$'\n'"$coloured"$'\n'"$fence"$'\n\n</details>'
             fi
