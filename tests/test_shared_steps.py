@@ -2,7 +2,7 @@ import re
 import unittest
 from pathlib import Path
 
-from workflow_steps import load_workflow
+from workflow_steps import find_step, load_workflow
 
 DESIGN = Path(__file__).parent.parent / "docs" / "design.md"
 
@@ -30,6 +30,16 @@ class SharedStepsTest(unittest.TestCase):
                     self.assertEqual(init, also_init)
                 self.assertEqual(first, second)
 
+    def test_the_replies_show_the_plan_text_the_same_way(self) -> None:
+        plan_text = re.compile(r"^  if \[\[ -z \$TEXT.+?^  fi$", re.MULTILINE | re.DOTALL)
+
+        plan, apply = (
+            plan_text.search(find_step(workflow, "report", "report")["run"]).group()
+            for workflow in ("plan.yml", "apply.yml")
+        )
+
+        self.assertEqual(plan, apply)
+
     # modules/gcp-trust grants each identity by these environment names.
     def test_the_run_jobs_name_their_environment_and_record_only_real_runs(self) -> None:
         names = {"plan.yml": "${{ inputs.target }}-plan", "apply.yml": "${{ inputs.target }}"}
@@ -50,6 +60,22 @@ class SharedStepsTest(unittest.TestCase):
         built = re.search(r"jq -cS '([^']+)'", script).group(1)
 
         self.assertEqual(documented.split(), built.split())
+
+    def test_every_refusal_has_a_reply(self) -> None:
+        for workflow in ("plan.yml", "apply.yml"):
+            with self.subTest(workflow):
+                gate = find_step(workflow, "gate", "gate")["run"]
+                report = find_step(workflow, "report", "report")["run"]
+
+                self.assertEqual(
+                    set(re.findall(r'decide false "\$\w+" ([a-z-]+)', gate)),
+                    set(re.findall(r"^ *([a-z-]+)\) fix=", report, re.MULTILINE)),
+                )
+
+    def test_the_verdict_waits_for_every_self_test_job(self) -> None:
+        jobs = load_workflow("selftest.yml")["jobs"]
+
+        self.assertEqual({*jobs["verdict"]["needs"], "verdict"}, set(jobs))
 
 
 if __name__ == "__main__":
