@@ -1,70 +1,43 @@
 # iac-shared-workflows
 
-Run [OpenTofu](https://opentofu.org/) or [Terraform](https://developer.hashicorp.com/terraform) from pull request comments with two reusable GitHub Actions workflows. There is no server to host.
+**Apply only the changes you reviewed.**
 
-**Comment `/plan`, review the reply, then paste its `/apply` line.**
-
-## Under the hood
-
-- **A changed plan stops the apply.** A fresh plan must match the changes you reviewed.
-- **One apply at a time.** Applies to the same folder queue up and take the state lock.
-- **Optional Google Cloud access.** A short-lived token replaces stored keys through the [trust module](modules/gcp-trust).
-- **Separate identities.** On Google Cloud, a plan can't read the admin key.
-
-**Read the diff before you comment `/plan`.**
-
-Planning runs pull request code before approval. That code runs in [a separate job without a GitHub write token](docs/design.md#2-split-each-command-into-three-jobs). It can still read the state and the plan credential.
-
-## What it looks like
-
-My private `iac-infra` repo uses these workflows to manage my GitHub repos. I commented `/plan github`, where `github` names a folder of code. The shortened reply:
-
-```diff
-Plan: github @ c01d2c9
-12 to add, 11 to change, 1 to destroy.
-
-To apply these changes, comment:
-
-/apply github c01d2c9… 4e179dc…
-```
-
-I pasted the last line back as a comment:
-
-```text
-🟢 Applied: github @ c01d2c9
-12 added, 11 changed, 1 destroyed. A fresh plan shows no changes.
-Merge this pull request now.
-```
+Two reusable GitHub Actions workflows run OpenTofu or Terraform from pull request comments. Paste the `/apply` line from a `/plan` reply, and a fresh plan must make the same changes. There is no server to host.
 
 ## How it works
 
-![You comment /plan, read the reply, approve and comment the /apply line. The apply workflow checks the pull request, plans again and compares fingerprints before it applies. Then it plans a third time, and you merge.](docs/images/plan-to-apply.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/plan-and-apply-dark.gif">
+  <img src="docs/images/plan-and-apply-light.gif" width="880" alt="Illustration of one plan and one apply. You comment /plan, the gate job checks the comment, the run job plans with the branch's code, and the report job replies with the plan and its fingerprint. You read the plan, approve the commit and comment /apply. The gate job checks the approval, and the run job plans again. If the fingerprints match, it applies and plans once more. The report job replies, and you merge.">
+</picture>
 
-The fingerprint is the second code in the `/apply` line.
+**Read the diff before you comment `/plan`.** Planning runs the branch's code, with any credentials you gave it, before approval.
 
 ## Architecture
 
-![Your comment starts iac.yml in your repo, which calls plan.yml or apply.yml here. Each has a gate job, a run job and a report job. The run job can sign in to Google Cloud as a plan identity or an apply identity. The report job replies on the pull request.](docs/images/architecture.svg)
+- **The job that runs the branch's code can't write to the pull request.** One job for everything would put a write token beside that code.
+- **No plan is stored.** Your comment carries the commit and the fingerprint, so there's no saved plan to leak or forge.
+- **The fingerprint covers only what changes.** A hash of the whole plan would fail when two sign-ins read an unchanged setting differently.
+- **Plan and apply are separate files, not one with a mode input.** Google Cloud can then tell them apart by path.
+- **Applies to one target wait in a queue.** GitHub's default keeps one waiting and drops the rest.
 
-The design shows [what each job can touch](docs/design.md#2-split-each-command-into-three-jobs) and [how a run signs in](docs/design.md#google-cloud-access).
+The [design](docs/design.md) has the full reasoning.
 
 ## Start here
 
-**Follow [Set up a repo](docs/setup.md) to get your first `/plan` reply.**
+**[Set up a repo](docs/setup.md)** takes one caller file and two GitHub environments per target.
 
-The current setup accepts commands from the repo owner. For teams, adapt command authorization and review checks in your own copy of the workflows. They can accept approved users, [GitHub teams](https://docs.github.com/en/organizations/organizing-members-into-teams/about-teams), or other groups.
-
-If you use Google Cloud, adapt its trust rules too. See [authorization decisions](docs/design.md#who-may-apply).
+Only the repo owner's comments count, so it fits personal repos as it is. Teams need to [adapt the checks](docs/design.md#who-may-apply).
 
 ## Learn more
 
-- [Google Cloud](docs/google-cloud.md): sign in, and load API keys for the services you manage
-- [Design](docs/design.md): the decisions, and why not a tool like Atlantis
-- [Threat model](docs/threat-model.md): what can go wrong and what stops it
-- [Verification](docs/verification.md): what's tested, and what isn't
+- [Google Cloud](docs/google-cloud.md): sign in without stored keys
+- [Threat model](docs/threat-model.md): what can go wrong, and what stops it
+- [Verification](docs/verification.md): what's proven, and what isn't
+- [Adding another IaC tool](docs/design.md#adding-another-iac-tool): what carries over, and what doesn't
 - [Troubleshooting](docs/troubleshooting.md): what each reply means
 - [Changelog](CHANGELOG.md): what each release changes
 
-To work on this repo, [activate mise](https://mise.jdx.dev/getting-started.html) and run `mise install` once. Run `mise run check` before pushing.
+To work on this repo, [activate mise](https://mise.jdx.dev/getting-started.html), run `mise install`, and run `mise run check` before pushing.
 
-[MIT](LICENSE)
+[MIT](LICENSE). OpenTofu is a trademark of The Linux Foundation, and Terraform is a trademark of HashiCorp. Neither is affiliated with this project.
