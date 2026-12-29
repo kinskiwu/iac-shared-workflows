@@ -74,13 +74,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          case $TOOL in
-            tofu | terraform) ;;
-            *)
-              echo "::error::The tool input must be tofu or terraform"
-              exit 1
-              ;;
-          esac
+          [[ $TOOL == tofu || $TOOL == terraform ]] || {
+            echo "::error::The tool input must be tofu or terraform"
+            exit 1
+          }
 
           decide() {
             {
@@ -92,6 +89,9 @@ jobs:
             } >>"$GITHUB_OUTPUT"
             exit 0
           }
+          ignore() { decide false "" ""; }
+          refuse() { decide false "$commit" "$1"; }
+          pull_is() { COMMIT=$commit jq -e "$1" <<<"$pr" >/dev/null; }
 
           from_event() {
             [[ $FINGERPRINT =~ ^[0-9a-f]{16}$ ]] || {
@@ -111,57 +111,45 @@ jobs:
               ;;
           esac
 
-          [[ $ACTION == created && -n $COMMENTER && -n $OWNER && $COMMENTER == "$OWNER" ]] || decide false "" ""
+          [[ $ACTION == created && -n $COMMENTER && -n $OWNER && $COMMENTER == "$OWNER" ]] || ignore
 
           # read takes the first line only; IFS drops a Windows line ending.
           IFS=$' \t\r' read -ra words <<<"$COMMENT"
-          [[ ${words[0]-} == /apply && ${words[1]-} == "$TARGET" ]] || decide false "" ""
+          [[ ${words[0]-} == /apply && ${words[1]-} == "$TARGET" ]] || ignore
           gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=eyes >/dev/null ||
             echo "::warning::Could not react to the comment"
 
-          require_head() {
-            jq -e --arg commit "$commit" '.head.sha == $commit' <<<"$pr" >/dev/null ||
-              decide false "$commit" head
-          }
-
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL")
-          head=$(jq -er '.head.sha | strings' <<<"$pr")
+          commit=$(jq -er '.head.sha | strings' <<<"$pr")
           # A re-run keeps the owner as its actor, but may read a commit they never saw.
-          [[ ${GITHUB_RUN_ATTEMPT-} == 1 ]] || decide false "$head" rerun
-          [[ ${#words[@]} == 4 && ${words[2]} =~ ^[0-9a-f]{40}$ && ${words[3]} =~ ^[0-9a-f]{16}$ ]] ||
-            decide false "$head" command
+          [[ ${GITHUB_RUN_ATTEMPT-} == 1 ]] || refuse rerun
+          [[ ${#words[@]} == 4 && ${words[2]} =~ ^[0-9a-f]{40}$ && ${words[3]} =~ ^[0-9a-f]{16}$ ]] || refuse command
           commit=${words[2]}
 
-          jq -e '(.head.repo.id | type) == "number" and .head.repo.id == .base.repo.id' <<<"$pr" >/dev/null ||
-            decide false "$commit" same-repo
+          pull_is '(.head.repo.id | type) == "number" and .head.repo.id == .base.repo.id' || refuse same-repo
           # An old apply line is refused here, before any waiting or comparing.
-          require_head
+          pull_is '.head.sha == env.COMMIT' || refuse head
 
           # GitHub computes mergeable in the background, so null means "ask again".
-          tries=1
-          while ((tries < 5)) && jq -e '.state == "open" and .mergeable == null' <<<"$pr" >/dev/null; do
+          for _ in {1..4}; do
+            pull_is '.state == "open" and .mergeable == null' || break
             sleep 3
             pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL")
-            tries=$((tries + 1))
           done
-          require_head # a push may land during the retries
-          jq -e '.state == "open" and .mergeable == true' <<<"$pr" >/dev/null ||
-            decide false "$commit" mergeable
+          pull_is '.head.sha == env.COMMIT' || refuse head # a push may land during the retries
+          pull_is '.state == "open" and .mergeable == true' || refuse mergeable
 
-          jq -e --arg branch "$DEFAULT_BRANCH" '.base.ref == $branch' <<<"$pr" >/dev/null ||
-            decide false "$commit" undiverged
+          pull_is '.base.ref == env.DEFAULT_BRANCH' || refuse undiverged
           comparison=$(gh api "repos/$GITHUB_REPOSITORY/compare/$DEFAULT_BRANCH...$commit")
-          jq -e '.behind_by == 0' <<<"$comparison" >/dev/null ||
-            decide false "$commit" undiverged
+          jq -e '.behind_by == 0' <<<"$comparison" >/dev/null || refuse undiverged
 
           # GitHub does not let an author approve their own pull request.
-          if ! jq -e --argjson owner "$OWNER" '.user.id == $owner' <<<"$pr" >/dev/null; then
+          if ! pull_is '.user.id == (env.OWNER | tonumber)'; then
             reviews=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PULL/reviews?per_page=100")
             # GitHub lists reviews oldest first.
             jq -e --argjson owner "$OWNER" --arg commit "$commit" '
               [.[][] | select(.user.id == $owner and .state != "COMMENTED" and .state != "PENDING")]
-              | last | .state == "APPROVED" and .commit_id == $commit' <<<"$reviews" >/dev/null ||
-              decide false "$commit" approved
+              | last | .state == "APPROVED" and .commit_id == $commit' <<<"$reviews" >/dev/null || refuse approved
           fi
 
           decide true "$commit" "" "${words[3]}"
