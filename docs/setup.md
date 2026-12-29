@@ -176,7 +176,9 @@ Put the command first, in lowercase, in a new comment. Edited comments don't cou
 **Expected result:** `/plan stg` plans `staging`.
 
 - The word replaces the target name in comments, so `/plan staging` then does nothing.
+- **Use the same word in both jobs.** The `plan` reply writes it, and the `apply` gate ignores any other word.
 - **Give each target a different word.** Nothing checks this, and two targets with one word both run.
+- **With a shared word, one `/apply` line can apply both.** It does if their plans match, because the fingerprint doesn't name the target.
 - Use only letters, digits, dots, hyphens and underscores.
 - Environments, reply titles and Google Cloud sign-in keep the target name.
 - After you add it, comment `/plan` again. An older apply line names the target, so the gate ignores it.
