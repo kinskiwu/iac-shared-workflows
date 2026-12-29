@@ -183,7 +183,8 @@ jobs:
           version: 2026.12.8
           cache: false
           working_directory: tests/fixture/alpha
-      - env:
+      - name: Apply a stale saved plan
+        env:
           TOOL: ${{ matrix.tool }}
         run: |
           set -euo pipefail
@@ -223,7 +224,8 @@ jobs:
         with:
           version: 2026.12.8
           cache: false
-      - env:
+      - name: Run the secret step
+        env:
           SECRET: projects/selftest/secrets/made-up/versions/latest
           PAYLOAD: '{"GITHUB_APP_ID":"made-up-app-id","GITHUB_APP_PEM_FILE":"made-up-line-one\\nmade-up-line-two"}'
         run: |
@@ -249,6 +251,7 @@ jobs:
           grep -qF "holds a name that is not allowed" "$RUNNER_TEMP/refused.log"
           [[ ! -s $RUNNER_TEMP/refused ]]
       - id: read
+        name: Read the secret back
         run: |
           set -euo pipefail
 
@@ -288,7 +291,8 @@ jobs:
       group: selftest-verdict-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
     steps:
-      - env:
+      - name: Check every result
+        env:
           RESULTS: ${{ toJSON(needs.*.result) }}
           TOFU: >-
             ${{ needs.plan-a.outputs.outcome }} ${{ needs.plan-b.outputs.outcome }}
