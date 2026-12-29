@@ -2,8 +2,20 @@ name: selftest
 
 on:
   pull_request:
+    paths:
+      - .github/workflows/apply.yml
+      - .github/workflows/plan.yml
+      - .github/workflows/selftest.yml
+      - mise.toml
+      - tests/fixture/**
   push:
     branches: [main]
+    paths:
+      - .github/workflows/apply.yml
+      - .github/workflows/plan.yml
+      - .github/workflows/selftest.yml
+      - mise.toml
+      - tests/fixture/**
 
 permissions: {}
 
