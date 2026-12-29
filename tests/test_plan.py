@@ -346,7 +346,7 @@ class ReportTest(unittest.TestCase):
 
     def test_plan_text_is_coloured_as_a_diff(self) -> None:
         text = "  # a.b must be replaced\n-/+ resource {\n      ~ x = 1\n      + y\n      - z\n  -/+ resource {\n  a - b"
-        coloured = "  # a.b must be replaced\n-/+ resource {\n~       x = 1\n+       y\n-       z\n-/+   resource {\n  a - b"
+        coloured = "  # a.b must be replaced\n-/+ resource {\n!     ~ x = 1\n+       y\n-       z\n-/+   resource {\n  a - b"
         self.assertIn(f"```diff\n{coloured}\n```", reply(TEXT=text))
 
     def test_run_job_outputs_are_not_trusted(self) -> None:
