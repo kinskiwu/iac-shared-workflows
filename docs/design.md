@@ -172,6 +172,7 @@ tofu show -json tfplan |
 - **Plan:** a newer plan of the same target and pull request cancels the running one. The limit is 30 minutes.
 - **Apply:** a newer apply never cancels a running one. Up to 100 per target [wait in a queue](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency). The limit is 60 minutes.
 - **Gate and report:** these have no group, and a limit of 5 minutes.
+- **Runners:** gate and report take seconds, but GitHub [bills each job a whole minute](https://docs.github.com/en/billing/reference/actions-runner-pricing). They run on `ubuntu-slim`, at a third of the price.
 
 The groups sit on the run job, so a stranger's comment cannot cancel the owner's run.
 

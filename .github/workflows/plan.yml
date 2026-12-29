@@ -43,7 +43,7 @@ permissions: {}
 jobs:
   gate:
     name: gate
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -303,7 +303,7 @@ jobs:
     if: >-
       always() && github.event_name == 'issue_comment' &&
       (needs.gate.outputs.proceed == 'true' || needs.gate.outputs.refusal != '')
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       pull-requests: write # post the reply
