@@ -287,6 +287,30 @@ The guide covers [how to store the secrets](google-cloud.md#3-store-the-two-secr
 - **Lock files do not carry over.** The default registry differs between [Terraform](https://developer.hashicorp.com/terraform/language/providers/requirements) and [OpenTofu](https://opentofu.org/docs/language/providers/requirements/). With the other tool's lock file, `init` fails.
 - **Fingerprints may not carry over.** The two tools record some changes differently, so plan again after a target switches tools.
 
+## Adding another IaC tool
+
+**The pull request flow can carry another tool, but the run job is written for OpenTofu and Terraform.** Adding a target or a repo is configuration. Adding a tool is a code change.
+
+| Part | For another tool |
+|---|---|
+| Comment commands, approval and the other gate rules, the three jobs, the queue per target | Carries over |
+| Vendor secrets and the two Google Cloud identities | Carries over |
+| Tool install | Carries over, if mise can install the tool |
+| The `tool` check in both gates | Add the name |
+| The plan, fingerprint, count and apply steps | Replace. They call `init`, `plan`, `show` and `apply`, and read the JSON plan |
+| The counts in the replies | Adapt. They say import, add, change and destroy |
+
+A tool with the same commands, flags, JSON plan and stale-plan refusal needs only its name, tests and a fixture. Any other tool must offer:
+
+1. A preview that changes nothing, because `/plan` runs before approval.
+2. Machine-readable output that hashes the same way twice, for the fingerprint.
+3. A way to apply only the reviewed changes.
+
+Neither of these tools is supported:
+
+- **Pulumi** comes close. Its [update plans](https://www.pulumi.com/docs/iac/operations/stack-management/update-plans/) limit an update to the previewed operations. They are experimental, and a mismatch can stop an update partway. Each preview can also generate new random names, so the fingerprint would have to leave them out.
+- **Ansible** is further away. In [check mode](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html), a module without support reports nothing. A task set to `check_mode: false` still makes changes. That page describes no saved plan to apply.
+
 ## Verification
 
 <a id="live-tests"></a>
