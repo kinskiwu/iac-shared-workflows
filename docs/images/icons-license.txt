@@ -1,3 +1,5 @@
+Lucide icons, used in plan-and-apply-light.gif and plan-and-apply-dark.gif.
+
 ISC License
 
 Copyright (c) 2026 Lucide Icons and Contributors
