@@ -61,10 +61,10 @@ Add a [ruleset](https://docs.github.com/en/repositories/configuring-branches-and
 
 ## 4. Add the workflow
 
-**Get the commit SHA of the [v0.2.1 tag](https://github.com/kinskiwu/iac-shared-workflows/tags):**
+**Get the commit SHA of the [v0.3.0 tag](https://github.com/kinskiwu/iac-shared-workflows/tags):**
 
 ```bash
-gh api repos/kinskiwu/iac-shared-workflows/commits/v0.2.1 --jq .sha
+gh api repos/kinskiwu/iac-shared-workflows/commits/v0.3.0 --jq .sha
 ```
 
 **Save this as `.github/workflows/iac.yml`.** Replace `<commit sha>` with that SHA. Change the targets and folders to yours.
@@ -91,7 +91,7 @@ jobs:
       contents: read # check out the planned commit
       id-token: write # token for the plan identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.2.1
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.3.0
     with:
       target: ${{ matrix.target }}
       root: infra/${{ matrix.target }}
@@ -108,7 +108,7 @@ jobs:
       contents: read # check out the reviewed commit
       id-token: write # token for the apply identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.2.1
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.3.0
     with:
       target: ${{ matrix.target }}
       root: infra/${{ matrix.target }}
@@ -157,7 +157,7 @@ Put the command first, in lowercase, in a new comment. Edited comments don't cou
 
 ### Shorten a target's word
 
-**Set `command_name` to type a shorter word than the target name.** It needs a version newer than v0.2.1. Add it to both the `plan` and the `apply` job:
+**Set `command_name` to type a shorter word than the target name.** It needs v0.3.0 or later. Add it to both the `plan` and the `apply` job:
 
 ```yaml
     strategy:

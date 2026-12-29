@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.0 (2026-12-29)
 
 - Type a shorter word than the target name in comments: set the new `command_name` input. The word replaces the target name in comments and apply lines.
 
