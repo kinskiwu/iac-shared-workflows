@@ -263,7 +263,7 @@ Team use requires adapting command authorization, review approval and any Google
 
 | Rejected | Reason |
 |---|---|
-| Shared composite actions | A commit cannot hold its own SHA, so each release would take two commits |
+| Shared composite actions | `actionlint` 1.7.12 rejects the [`$/` path](https://github.blog/changelog/2026-07-30-reference-same-repository-actions-with-self-repository-syntax/) they need, and does not run ShellCheck on their scripts |
 | One workflow with a mode input | Google could not tell plan from apply by file path |
 | A shared checks workflow | It would repeat what the `agent-safeguards` kit already runs |
 
