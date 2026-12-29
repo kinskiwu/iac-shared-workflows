@@ -25,7 +25,7 @@ The workflows install tools with [mise](https://mise.jdx.dev/). Add this `mise.t
 
 ```toml
 [tools]
-opentofu = "1.13.13"
+opentofu = "1.13.14"
 ```
 
 For Terraform, follow [Use Terraform](#use-terraform) instead.
