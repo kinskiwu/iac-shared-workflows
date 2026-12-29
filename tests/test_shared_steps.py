@@ -68,7 +68,7 @@ class SharedStepsTest(unittest.TestCase):
                 report = find_step(workflow, "report", "report")["run"]
 
                 self.assertEqual(
-                    set(re.findall(r'''decide false \S+ ["']?([\w-]+)''', gate)),
+                    set(re.findall(r'''refuse ["']?([\w-]+)''', gate)),
                     set(re.findall(r"^ *([\w-]+)\) fix=", report, re.MULTILINE)),
                 )
 
