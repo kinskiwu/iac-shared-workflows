@@ -6,6 +6,7 @@
 - Both gates ignore edited and deleted comments, whatever `types` the caller lists.
 - Only comment and scheduled runs create a GitHub deployment record. On `push` or `pull_request`, a job fails if its environment has a custom deployment protection rule.
 - The gate and report jobs run on `ubuntu-slim`, which costs a third as much per minute in a private repo.
+- Replies colour the lines a plan changes, not only those it adds or destroys. Each such line starts with `!` before its `~`.
 
 ## v0.2.0 (2026-12-28)
 
