@@ -5,6 +5,7 @@
 - When an apply fails or is cancelled before its apply step, the reply says it never started. A re-run, or a run that never got a runner, keeps the old warning.
 - Both gates ignore edited and deleted comments, whatever `types` the caller lists.
 - Only comment and scheduled runs create a GitHub deployment record. On `push` or `pull_request`, a job fails if its environment has a custom deployment protection rule.
+- The gate and report jobs run on `ubuntu-slim`, which costs a third as much per minute in a private repo.
 
 ## v0.2.0 (2026-12-28)
 
