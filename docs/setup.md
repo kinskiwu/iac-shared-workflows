@@ -61,10 +61,10 @@ Add a [ruleset](https://docs.github.com/en/repositories/configuring-branches-and
 
 ## 4. Add the workflow
 
-**Get the commit SHA of the [v0.2.0 tag](https://github.com/kinskiwu/iac-shared-workflows/tags):**
+**Get the commit SHA of the [v0.2.1 tag](https://github.com/kinskiwu/iac-shared-workflows/tags):**
 
 ```bash
-gh api repos/kinskiwu/iac-shared-workflows/commits/v0.2.0 --jq .sha
+gh api repos/kinskiwu/iac-shared-workflows/commits/v0.2.1 --jq .sha
 ```
 
 **Save this as `.github/workflows/iac.yml`.** Replace `<commit sha>` with that SHA. Change the targets and folders to yours.
@@ -91,7 +91,7 @@ jobs:
       contents: read # check out the planned commit
       id-token: write # token for the plan identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.2.0
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/plan.yml@<commit sha> # v0.2.1
     with:
       target: ${{ matrix.target }}
       root: infra/${{ matrix.target }}
@@ -108,7 +108,7 @@ jobs:
       contents: read # check out the reviewed commit
       id-token: write # token for the apply identity
       pull-requests: write # post the reply
-    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.2.0
+    uses: kinskiwu/iac-shared-workflows/.github/workflows/apply.yml@<commit sha> # v0.2.1
     with:
       target: ${{ matrix.target }}
       root: infra/${{ matrix.target }}
