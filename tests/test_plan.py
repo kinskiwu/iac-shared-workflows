@@ -249,7 +249,7 @@ class RunTest(unittest.TestCase):
 
         first, checkout = load_workflow(WORKFLOW)["jobs"]["run"]["steps"][:2]
         # Any other key, such as `if` or `continue-on-error`, could switch the refusal off.
-        self.assertEqual(sorted(first), ["id", "run", "working-directory"])
+        self.assertEqual(sorted(first), ["id", "name", "run", "working-directory"])
         self.assertEqual(first["id"], "attempt")
         # The root does not exist before checkout.
         self.assertEqual(first["working-directory"], "${{ github.workspace }}")

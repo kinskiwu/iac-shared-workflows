@@ -55,6 +55,7 @@ jobs:
       refusal: ${{ steps.gate.outputs.refusal }}
     steps:
       - id: gate
+        name: Decide whether to run
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
@@ -147,6 +148,7 @@ jobs:
     steps:
       # A re-run of this job alone skips the gate, so refuse it before any pull request code runs.
       - id: attempt
+        name: Refuse a re-run
         # The default directory does not exist before checkout.
         working-directory: ${{ github.workspace }}
         run: |
@@ -171,6 +173,7 @@ jobs:
           workload_identity_provider: ${{ inputs.workload_identity_provider }}
           service_account: ${{ inputs.service_account }}
       - id: secret
+        name: Load the vendor secret
         if: inputs.secret != ''
         env:
           SECRET: ${{ inputs.secret }}
@@ -206,6 +209,7 @@ jobs:
           jq -r --arg end "$delimiter" 'to_entries[] | "\(.key)<<\($end)\n\(.value)\n\($end)"' \
             <<<"$payload" >>"$GITHUB_ENV" 2>/dev/null || refuse "could not be exported"
       - id: plan
+        name: Plan
         # Set per step: a vendor secret or mise.toml can override a job's env.
         env:
           TOOL: ${{ inputs.tool }}
@@ -222,6 +226,7 @@ jobs:
             *) exit "$code" ;;
           esac
       - id: fingerprint
+        name: Fingerprint the plan
         env:
           TOOL: ${{ inputs.tool }}
         run: |
@@ -252,6 +257,7 @@ jobs:
             sha256sum)
           echo "fingerprint=${sum:0:16}" >>"$GITHUB_OUTPUT"
       - id: text
+        name: Count the changes and keep the plan text
         env:
           TOOL: ${{ inputs.tool }}
         run: |
@@ -279,6 +285,7 @@ jobs:
           delimiter=$(openssl rand -hex 16)
           printf 'text<<%s\n%s\n%s\n' "$delimiter" "$text" "$delimiter" >>"$GITHUB_OUTPUT"
       - id: drift
+        name: Fail a scheduled run on drift
         env:
           TARGET: ${{ inputs.target }}
           OUTCOME: ${{ steps.plan.outputs.outcome }}
@@ -302,6 +309,7 @@ jobs:
       pull-requests: write # post the reply
     steps:
       - id: report
+        name: Reply on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
