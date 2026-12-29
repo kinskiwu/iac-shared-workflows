@@ -7,11 +7,15 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: selftest-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # A fork gets no id-token, so its pull requests are skipped.
   # No matrix for the tool twins: it would keep one run's outputs, and verdict reads each.
-  plan-a:
-    name: plan-a
+  plan:
+    name: plan
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read # check out the planned commit
@@ -22,21 +26,9 @@ jobs:
       target: selftest-a
       root: tests/fixture/alpha
 
-  plan-b:
-    name: plan-b
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: read # check out the planned commit
-      id-token: write # token for the plan identity
-      pull-requests: write # post the reply
-    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
-    with:
-      target: selftest-b
-      root: tests/fixture/alpha
-
   apply:
     name: apply
-    needs: plan-a
+    needs: plan
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read # check out the reviewed commit
@@ -46,7 +38,7 @@ jobs:
     with:
       target: selftest-apply
       root: tests/fixture/alpha
-      fingerprint: ${{ needs.plan-a.outputs.fingerprint }}
+      fingerprint: ${{ needs.plan.outputs.fingerprint }}
 
   apply-stale:
     name: apply-stale
@@ -61,8 +53,9 @@ jobs:
       root: tests/fixture/alpha
       fingerprint: "0000000000000000"
 
-  plan-a-terraform:
-    name: plan-a-terraform
+  # Only Terraform can run this root, so success here and in the next two jobs proves the input.
+  plan-terraform:
+    name: plan-terraform
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read # check out the planned commit
@@ -71,25 +64,12 @@ jobs:
     uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
     with:
       target: selftest-terraform-a
-      root: tests/fixture/alpha
-      tool: terraform
-
-  plan-b-terraform:
-    name: plan-b-terraform
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: read # check out the planned commit
-      id-token: write # token for the plan identity
-      pull-requests: write # post the reply
-    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
-    with:
-      target: selftest-terraform-b
-      root: tests/fixture/alpha
+      root: tests/fixture/terraform-only
       tool: terraform
 
   apply-terraform:
     name: apply-terraform
-    needs: plan-a-terraform
+    needs: plan-terraform
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read # check out the reviewed commit
@@ -98,9 +78,9 @@ jobs:
     uses: ./.github/workflows/apply.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
     with:
       target: selftest-terraform-apply
-      root: tests/fixture/alpha
+      root: tests/fixture/terraform-only
       tool: terraform
-      fingerprint: ${{ needs.plan-a-terraform.outputs.fingerprint }}
+      fingerprint: ${{ needs.plan-terraform.outputs.fingerprint }}
 
   apply-stale-terraform:
     name: apply-stale-terraform
@@ -115,20 +95,6 @@ jobs:
       root: tests/fixture/terraform-only
       tool: terraform
       fingerprint: "0000000000000000"
-
-  # Only Terraform can run this root, so success here and in apply-stale-terraform proves the input.
-  plan-terraform-only:
-    name: plan-terraform-only
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: read # check out the planned commit
-      id-token: write # token for the plan identity
-      pull-requests: write # post the reply
-    uses: ./.github/workflows/plan.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
-    with:
-      target: selftest-terraform-only
-      root: tests/fixture/terraform-only
-      tool: terraform
 
   plan-import:
     name: plan-import
@@ -168,9 +134,6 @@ jobs:
         tool: [tofu, terraform]
     permissions:
       contents: read # check out the fixture
-    concurrency:
-      group: selftest-saved-plan-${{ matrix.tool }}-${{ github.event.pull_request.number || github.ref }}
-      cancel-in-progress: true
     defaults:
       run:
         working-directory: tests/fixture/alpha
@@ -209,9 +172,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read # check out the workflow that holds the step
-    concurrency:
-      group: selftest-secret-${{ github.event.pull_request.number || github.ref }}
-      cancel-in-progress: true
     outputs:
       masked: ${{ steps.read.outputs.masked }}
       line: ${{ steps.read.outputs.line }}
@@ -267,15 +227,12 @@ jobs:
   verdict:
     name: verdict
     needs:
-      - plan-a
-      - plan-b
+      - plan
       - apply
       - apply-stale
-      - plan-a-terraform
-      - plan-b-terraform
+      - plan-terraform
       - apply-terraform
       - apply-stale-terraform
-      - plan-terraform-only
       - plan-import
       - apply-import
       - saved-plan
@@ -287,38 +244,23 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
-    concurrency:
-      group: selftest-verdict-${{ github.event.pull_request.number || github.ref }}
-      cancel-in-progress: true
     steps:
       - name: Check every result
         env:
           RESULTS: ${{ toJSON(needs.*.result) }}
-          TOFU: >-
-            ${{ needs.plan-a.outputs.outcome }} ${{ needs.plan-b.outputs.outcome }}
-            ${{ needs.apply.outputs.outcome }} ${{ needs.apply-stale.outputs.outcome }}
-          TOFU_A: ${{ needs.plan-a.outputs.fingerprint }}
-          TOFU_B: ${{ needs.plan-b.outputs.fingerprint }}
+          TOFU: ${{ needs.plan.outputs.outcome }} ${{ needs.apply.outputs.outcome }} ${{ needs.apply-stale.outputs.outcome }}
           TERRAFORM: >-
-            ${{ needs.plan-a-terraform.outputs.outcome }} ${{ needs.plan-b-terraform.outputs.outcome }}
-            ${{ needs.apply-terraform.outputs.outcome }} ${{ needs.apply-stale-terraform.outputs.outcome }}
-          TERRAFORM_A: ${{ needs.plan-a-terraform.outputs.fingerprint }}
-          TERRAFORM_B: ${{ needs.plan-b-terraform.outputs.fingerprint }}
-          OTHERS: >-
-            ${{ needs.plan-terraform-only.outputs.outcome }}
-            ${{ needs.plan-import.outputs.outcome }} ${{ needs.apply-import.outputs.outcome }}
+            ${{ needs.plan-terraform.outputs.outcome }} ${{ needs.apply-terraform.outputs.outcome }}
+            ${{ needs.apply-stale-terraform.outputs.outcome }}
+          IMPORT: ${{ needs.plan-import.outputs.outcome }} ${{ needs.apply-import.outputs.outcome }}
           SECRET_MASKED: ${{ needs.secret.outputs.masked }}
           SECRET_LINE: ${{ needs.secret.outputs.line }}
           SECRET_PLAIN: ${{ needs.secret.outputs.plain }}
         run: |
           set -euo pipefail
 
-          echo "tofu: $TOFU, fingerprints $TOFU_A $TOFU_B"
-          echo "terraform: $TERRAFORM, fingerprints $TERRAFORM_A $TERRAFORM_B"
-          echo "terraform only, import plan, import apply: $OTHERS"
+          echo "tofu: $TOFU, terraform: $TERRAFORM, import: $IMPORT"
           jq -e 'all(. == "success")' <<<"$RESULTS"
-          [[ $TOFU == "changes changes applied stale" && $TERRAFORM == "$TOFU" ]]
-          [[ $OTHERS == "changes changes applied" ]]
-          [[ -n $TOFU_A && $TOFU_A == "$TOFU_B" ]]
-          [[ -n $TERRAFORM_A && $TERRAFORM_A == "$TERRAFORM_B" ]]
+          # An apply runs only when its own fingerprint equals the plan's.
+          [[ $TOFU == "changes applied stale" && $TERRAFORM == "$TOFU" && $IMPORT == "changes applied" ]]
           [[ -z $SECRET_MASKED && -z $SECRET_LINE && $SECRET_PLAIN == ok ]]
