@@ -24,16 +24,17 @@ Only the repo owner's comments count.
 - **Plan and apply are separate files, not one with a mode input.** If you use Google Cloud, each can have its own identity.
 - **Applies to one target, a folder of code, wait in a queue.** GitHub's default keeps one waiting and drops the rest.
 
-The [design](docs/design.md) has the full reasoning, and why not a tool like Atlantis.
+The [design](docs/design.md) has the full reasoning, and why not Atlantis.
 
 ## Start here
 
 **[Set up a repo](docs/setup.md)** takes a tool pin, a branch rule, one caller file and two GitHub environments per target.
 
-It fits personal repos as it is. Teams need to [adapt the checks](docs/design.md#who-may-apply).
+It fits personal repos. Teams need to [adapt the checks](docs/design.md#who-may-apply).
 
 ## Learn more
 
+- [Demo](https://github.com/kinskiwu/iac-infra-demo): how I run my own infrastructure on these workflows
 - [Google Cloud](docs/google-cloud.md): sign in without stored keys
 - [Threat model](docs/threat-model.md): what can go wrong, and what stops it
 - [Verification](docs/verification.md): what's proven, and what isn't
@@ -41,6 +42,6 @@ It fits personal repos as it is. Teams need to [adapt the checks](docs/design.md
 - [Troubleshooting](docs/troubleshooting.md): what each reply means
 - [Changelog](CHANGELOG.md): what each release changes
 
-To work on this repo, [activate mise](https://mise.jdx.dev/getting-started.html), run `mise install`, and run `mise run check` before pushing.
+To contribute, [activate mise](https://mise.jdx.dev/getting-started.html), run `mise install`, then `mise run check` before pushing.
 
 [MIT](LICENSE). Terraform is a trademark of HashiCorp. This project isn't affiliated with HashiCorp or OpenTofu.
