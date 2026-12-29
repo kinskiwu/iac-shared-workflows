@@ -100,6 +100,8 @@ class GateTest(unittest.TestCase):
                 ignored,
             ),
             "another target, short": ({"COMMENT": "/apply beta"}, ignored),
+            # An unquoted right side of `==` would match any word here.
+            "a target that reads as a pattern": ({"TARGET": "*"}, ignored),
             "no target": ({"COMMENT": "/apply"}, ignored),
             "another word": ({"COMMENT": APPLY.replace("/apply", "/applyx")}, ignored),
             "command on a later line": ({"COMMENT": f"hi\n{APPLY}"}, ignored),
@@ -231,8 +233,6 @@ class GateTest(unittest.TestCase):
             "the target name": ("al", "alpha", ignored),
             "another target's name": ("al", "beta", ignored),
             "part of the name": ("al", "a", ignored),
-            # An unquoted `==` would read this as a pattern.
-            "a pattern as the word": ("al", "a*", ignored),
             "empty input": ("", "alpha", proceed),
         }
         for name, (command_name, word, expected) in cases.items():
@@ -358,6 +358,10 @@ class GateTest(unittest.TestCase):
         )
         self.assertEqual(env["FINGERPRINT"], "${{ inputs.fingerprint }}")
         self.assertEqual(env["COMMAND_NAME"], "${{ inputs.command_name }}")
+        # A caller that sets nothing must keep working.
+        declared = load_workflow(WORKFLOW)["on"]["workflow_call"]["inputs"]["command_name"]
+        self.assertEqual(declared["default"], "")
+        self.assertFalse(declared.get("required", False))
 
 
 STUB_TOOL = """#!/bin/sh

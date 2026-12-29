@@ -34,6 +34,7 @@ def gate(
     attempt: str = "1",
     action: str | None = None,
     command_name: str = "",
+    target: str = "alpha",
 ) -> StepResult:
     if action is None:
         action = "created" if event == "issue_comment" else ""
@@ -43,7 +44,7 @@ def gate(
         "GITHUB_REPOSITORY": REPO,
         "GITHUB_SHA": MAIN,
         "GITHUB_RUN_ATTEMPT": attempt,
-        "TARGET": "alpha",
+        "TARGET": target,
         "COMMAND_NAME": command_name,
         "COMMENT": comment,
         "COMMENTER": commenter,
@@ -155,6 +156,8 @@ class GateTest(unittest.TestCase):
             "command on a later line": ({"comment": "hi\n/plan"}, ignored),
             "empty comment": ({"comment": ""}, ignored),
             "another target, extra word": ({"comment": "/plan beta x"}, ignored),
+            # An unquoted right side of `==` would match any word here.
+            "a target that reads as a pattern": ({"target": "*", "comment": "/plan beta"}, ignored),
             "extra word": (
                 {"comment": "/plan alpha extra"},
                 ("false", HEAD, "command", "7"),
@@ -182,8 +185,6 @@ class GateTest(unittest.TestCase):
             "the target name": ("al", "/plan alpha", ignored),
             "another target's name": ("al", "/plan beta", ignored),
             "part of the name": ("al", "/plan a", ignored),
-            # An unquoted `==` would read this as a pattern.
-            "a pattern as the word": ("al", "/plan a*", ignored),
             "empty input": ("", "/plan alpha", proceed),
         }
         for name, (command_name, comment, expected) in cases.items():
@@ -249,6 +250,10 @@ class GateTest(unittest.TestCase):
         self.assertEqual(env["ACTION"], "${{ github.event.action }}")
         self.assertEqual(env["OWNER"], "${{ github.event.repository.owner.id }}")
         self.assertEqual(env["COMMAND_NAME"], "${{ inputs.command_name }}")
+        # A caller that sets nothing must keep working.
+        declared = load_workflow(WORKFLOW)["on"]["workflow_call"]["inputs"]["command_name"]
+        self.assertEqual(declared["default"], "")
+        self.assertFalse(declared.get("required", False))
 
     def test_gate_refuses_a_rerun_of_a_comment(self) -> None:
         cases = {
