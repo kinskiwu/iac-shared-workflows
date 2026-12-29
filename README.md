@@ -23,7 +23,7 @@ My private `iac-infra` repo uses these workflows to manage my GitHub repos. I co
 Plan: github @ c01d2c9
 12 to add, 11 to change, 1 to destroy.
 
-To apply this exact plan, comment:
+To apply these changes, comment:
 
 /apply github c01d2c9… 4e179dc…
 ```
