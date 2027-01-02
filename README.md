@@ -24,7 +24,7 @@ Only the repo owner's comments count.
 - **Plan and apply are separate files, not one with a mode input.** If you use Google Cloud, each can have its own identity.
 - **Applies to one target, a folder of code, wait in a queue.** GitHub's default keeps one waiting and drops the rest.
 
-The [design](docs/design.md) has the full reasoning, and why not Atlantis.
+The [design](docs/design.md) has the full reasoning.
 
 ## Start here
 
