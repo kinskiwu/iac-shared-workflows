@@ -4,6 +4,8 @@
 
 Two reusable GitHub Actions workflows run OpenTofu or Terraform from pull request comments. Paste the `/apply` line from a `/plan` reply, and a fresh plan must make the same changes. There is no server to host.
 
+I use them to manage my personal repos.
+
 ## How it works
 
 Only the repo owner's comments count.
@@ -26,14 +28,9 @@ Only the repo owner's comments count.
 
 The [design](docs/design.md) has the full reasoning.
 
-## Start here
-
-**[Set up a repo](docs/setup.md)** takes a tool pin, a branch rule, one caller file and two GitHub environments per target.
-
-It fits personal repos. Teams need to [adapt the checks](docs/design.md#who-may-apply).
-
 ## Learn more
 
+- [Setup](docs/setup.md): how a repo calls these workflows
 - [Demo](https://github.com/kinskiwu/iac-infra-demo): how I run my own infrastructure on these workflows
 - [Google Cloud](docs/google-cloud.md): sign in without stored keys
 - [Threat model](docs/threat-model.md): what can go wrong, and what stops it
@@ -41,7 +38,5 @@ It fits personal repos. Teams need to [adapt the checks](docs/design.md#who-may-
 - [Adding another IaC tool](docs/design.md#adding-another-iac-tool): what carries over, and what doesn't
 - [Troubleshooting](docs/troubleshooting.md): what each reply means
 - [Changelog](CHANGELOG.md): what each release changes
-
-To contribute, [activate mise](https://mise.jdx.dev/getting-started.html), run `mise install`, then `mise run check` before pushing.
 
 [MIT](LICENSE). Terraform is a trademark of HashiCorp. This project isn't affiliated with HashiCorp or OpenTofu.
